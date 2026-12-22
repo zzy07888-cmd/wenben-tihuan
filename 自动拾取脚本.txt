@@ -1,0 +1,1325 @@
+// ==UserScript==
+// @name         自动拾取
+// @namespace    clipboard-queue-assistant
+// @version      3.5.7
+// @description  当前对话生成完自动点复制按钮入库；红点持续识别计数，只有切换复制受开关控制：点开才逐个切换过去复制，处理完自动关。点击前保存原剪贴板，入库后恢复。
+// @match        https://www.doubao.com/*
+// @match        https://doubao.com/*
+// @match        https://*.doubao.com/*
+// @grant        GM_xmlhttpRequest
+// @grant        GM_setClipboard
+// @grant        GM_getClipboard
+// @updateURL    http://127.0.0.1:8765/doubao.user.js
+// @downloadURL  http://127.0.0.1:8765/doubao.user.js
+// @connect      127.0.0.1
+// @run-at       document-idle
+// ==/UserScript==
+/* 安装：先双击 assistant-v66.bat，再在 Edge 打开 http://127.0.0.1:8765/doubao.user.js 点安装/更新，刷新豆包网页。重新计数：在助手按 Ctrl+Alt+C。 */
+(function () {
+  'use strict';
+  var ENDPOINT = 'http://127.0.0.1:8765/article';
+  var PING = 'http://127.0.0.1:8765/ping';
+  var COLLECT_SET = 'http://127.0.0.1:8765/collect-set';
+  var PROMPT_RESET = 'http://127.0.0.1:8765/prompt-reset';
+  var ANSWER_RESET = 'http://127.0.0.1:8765/answer-reset';
+  var NAMES = 'http://127.0.0.1:8765/answers-names';
+  var ANSWER_TEXT = 'http://127.0.0.1:8765/answer-text';
+  var DOC_TXT = 'http://127.0.0.1:8765/answer-doc.txt';
+  var DOC_DELETE = 'http://127.0.0.1:8765/answer-doc-delete';
+  var DOC_DELETE_MANY = 'http://127.0.0.1:8765/answer-doc-delete-many';
+  var DOC_DELETE_TEXTS = 'http://127.0.0.1:8765/answer-doc-delete-texts';
+  var DOC_OPEN = 'http://127.0.0.1:8765/open-answer-doc';
+  var MIN_LEN = 300, MIN_ZH = 200, COPY_STABLE_MS = 250, SCAN_MS = 180;
+  var sentHashes = {}, sendQueue = [], sending = false;
+  var collected = 0, lastPreview = '', lastTime = '', connected = false;
+    var waitReason = '等待新回答出现';
+  var resetEpoch = null;
+  var collectEnabled = false;  // 切换复制开关：默认关，点开才切换，处理完自动关
+  var lastRejectReason = '等待回答复制按钮';
+  var lastSource = '暂无', copyPicked = 0, recentSent = [];
+  var baselinePending = true, baselineUntil = Date.now() + 1500, copyBusy = false;
+  var processedCopySigs = {}, copyCandidateSeen = {}, copyRetryAfter = {}, copyAttempts = {};
+  var boxOpacity = 92;
+  try { boxOpacity = Math.max(20, Math.min(100, parseInt(localStorage.getItem('doubao-pick-opacity') || '92', 10) || 92)); } catch (e) {}
+  try { localStorage.setItem('doubao-collect-enabled', 'off'); } catch (e) {}
+  var boxCollapsed = false;
+  try { boxCollapsed = localStorage.getItem('doubao-pick-collapsed') === '1'; } catch (e) {}
+  var boxPos = null;
+  try { boxPos = JSON.parse(localStorage.getItem('doubao-pick-pos') || 'null'); } catch (e) { boxPos = null; }
+  var dragState = null, dragMoved = false;
+  var docNames = [], docEntries = [], docCopiedIdx = -1, docSelected = {}, docRawHash = '', docDeleting = 0;
+  var docFetchSeq = 0, docMismatchRetries = 0, docLastFetchAt = 0, docDeletedHashes = {}, docDeleteGuardUntil = 0, docExpectedCount = -1;
+  var copyCandidateCount = 0;
+  var switchBusy = false, redDotCount = 0, redDotAttempted = {};
+  var switchArmed = false, armSawWork = false, armIdleSince = 0, armFailStreak = 0, lastRedDotScan = 0;
+  var redDotAttemptedRows = (typeof WeakMap === 'function') ? new WeakMap() : null;
+  var lastUserInteract = Date.now(), syntheticNav = false, userInterruptedSwitch = false;
+  ['keydown', 'mousedown', 'wheel', 'touchstart'].forEach(function (type) {
+    document.addEventListener(type, function (e) {
+      if (syntheticNav || isOurEl(e.target)) return;
+      lastUserInteract = Date.now();
+      if (switchBusy) userInterruptedSwitch = true;
+    }, true);
+  });
+  var docCollapsed = false;
+  try { docCollapsed = localStorage.getItem('doubao-doc-collapsed') === '1'; } catch (e) {}
+  var docPos = null;
+  try { docPos = JSON.parse(localStorage.getItem('doubao-doc-pos') || 'null'); } catch (e) { docPos = null; }
+  var docDrag = null, docDragMoved = false;
+
+
+  // 豆包侧边栏/导航 UI 行（整行精确匹配，避免误伤正文里带这些词的长句）
+  var UI_EXACT = {
+    'Shift': 1, 'Ctrl': 1, 'Alt': 1, 'S': 1, '资料库': 1, '置顶': 1, '主对话': 1,
+    '项目': 1, '创建新项目': 1, '公众号': 1, '新对话': 1, '新工作任务': 1,
+    '对话': 1, 'PPT 生成': 1, '图片生成': 1, '帮我写作': 1, '视频生成': 1,
+    '语音转写': 1, '更多技能': 1, '快速': 1, '复制': 1, '分享': 1,
+    '重新生成': 1, '停止生成': 1, '历史对话': 1, '最近对话': 1, '收藏': 1,
+    '设置': 1, '帮助': 1, '反馈': 1, '退出登录': 1, '深度思考': 1, '联网搜索': 1
+  };
+  function isUiLine(t) {
+    if (!t) return false;
+    if (UI_EXACT[t]) return true;
+    // 快捷键提示行：Ctrl Shift D / Ctrl J / Ctrl+Shift+K 等
+    if (/^(Ctrl|Shift|Alt|Command|⌘)(\s|\+|$)/.test(t) && t.length <= 24) return true;
+    if (/^(新工作任务|新对话)\b/.test(t) && t.length <= 30) return true;
+    if (/Ctrl\s*\+?\s*(Shift\s*\+?\s*)?[A-Za-z]\b/.test(t) && t.length <= 30) return true;
+    return false;
+  }
+  function hashText(s) {
+    var h = 5381;
+    for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
+    return 'h' + h + '_' + s.length;
+  }
+
+  // 思考/耗时行过滤：共用时1分17秒、今天10:28、完成最终合规正文撰写等不沾正文，整行删除
+  function isThinkingLine(t) {
+    if (!t) return false;
+    if (/^(共用时|总用时|思考用时|用时|耗时|已处理)\s*(\d+(\.\d+)?\s*(小时|分钟|分|秒|s|ms)\s*)+[。›>]*$/.test(t)) return true;
+    if (/^(今天|昨天|前天|明天)?\s*\d{1,2}:\d{2}(:\d{2})?\s*(AM|PM|上午|下午|晚上)?$/.test(t)) return true;
+    if (/^(\d{4}[-/年]\d{1,2}[-/月]\d{1,2}日?|\d{1,2}月\d{1,2}日)(\s+(星期[一二三四五六日天]|周[一二三四五六日天]))?(\s+\d{1,2}:\d{2}(:\d{2})?)?$/.test(t)) return true;
+    if (t.length <= 40 && /^(正在思考|思考中|已完成思考|完成思考|思考完成|深度思考中|思考过程)/.test(t)) return true;
+    if (t.length <= 40 && /^完成最终.*(撰写|写作|生成|输出|整理|梳理)/.test(t)) return true;
+    if (t.length <= 40 && /^(已完成|完成)(最终)?(合规)?(正文)?(撰写|写作|生成|输出)/.test(t)) return true;
+    if (/^(展开全部|收起全部)$/.test(t)) return true;
+    return false;
+  }
+  // 中文占比门槛：纯数字/逗号/ID 串直接拒
+  function chineseCount(s) { var m = String(s || '').match(/[\u4e00-\u9fff]/g); return m ? m.length : 0; }
+  function hasEnoughChinese(s) {
+    var c = String(s || '').replace(/\s/g, '');
+    if (!c) return false;
+    var zh = chineseCount(c);
+    var dc = (c.match(/[0-9,，]/g) || []).length;
+    return zh >= 30 && zh / c.length >= 0.10 && dc / c.length <= 0.50;
+  }
+  function isNumericIdString(s) { return !hasEnoughChinese(s); }
+  // 完整性：只有开头截断的短版不入库，正文至少 300 字且中文至少 200 字
+  function isCompleteBody(s) {
+    return String(s || '').length >= MIN_LEN && chineseCount(s) >= MIN_ZH && hasEnoughChinese(s);
+  }
+  function cleanText(text) {
+    return String(text || '').replace(/\r\n/g, '\n').split('\n').filter(function (line) {
+      var t = line.trim();
+      if (!t) return true;
+      if (isUiLine(t)) return false;
+      if (isThinkingLine(t)) return false;
+      if (/^[\d,，\s]+$/.test(t) && (t.split(/[,，]/).length >= 4 || t.length >= 40)) return false;
+      if (/^(本回答|本文|本内容|以上内容|该回答).*AI.*生成/.test(t)) return false;
+      if (t.length <= 80 && /AI生成/.test(t) && /(仅供参考|请仔细甄别|谨慎|不构成|免责)/.test(t)) return false;
+      return true;
+    }).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+  // 正文特征校验：侧边栏垃圾多为短行堆叠、无长段落；真回答至少有长段落
+  function isBodyText(text) {
+    if (!isCompleteBody(text)) return false;
+    var lines = text.split('\n').map(function (l) { return l.trim(); }).filter(Boolean);
+    if (!lines.length || text.length < MIN_LEN) return false;
+    var uiHits = 0, longLines = 0, shortLines = 0;
+    lines.forEach(function (t) {
+      if (isUiLine(t)) uiHits++;
+      if (t.length >= 30) longLines++;
+      if (t.length <= 12) shortLines++;
+    });
+    if (uiHits >= 4) return false;
+    if (longLines === 0) return false;
+    if (lines.length >= 6 && shortLines / lines.length > 0.85 && longLines < 2) return false;
+    return true;
+  }
+  // 点复制按钮会短暂写系统剪贴板：点击前保存原内容，读到全文入库后立即恢复，避免覆盖待粘提示词。
+  function postArticle(text, isLatest, source, force) {
+    return new Promise(function (resolve) {
+      function done(resp) {
+        // short/prompt/ui/id 是助手明确拒绝（太短/像提示词/侧边栏垃圾/数字ID串），算已处理不重试
+        var m = /^(added|updated|duplicate|short|prompt|ui|id|json|off|blocked):(\d+)/.exec(String(resp || ''));
+        if (m) {
+          collected = parseInt(m[2], 10);
+          if (m[1] === 'added' || m[1] === 'updated' || m[1] === 'duplicate') {
+            lastSource = source || '复制按钮';
+            if (m[1] === 'added') copyPicked++;
+            lastPreview = text.replace(/\s+/g, ' ').slice(0, 40);
+            lastTime = new Date().toTimeString().slice(0, 8);
+          }
+          connected = true;
+          updateStatus();
+          var nowMs = Date.now();
+          if (typeof fetchDocNames === 'function' && nowMs - (window.__naiwaDocFetchAt || 0) > 2000) {
+            window.__naiwaDocFetchAt = nowMs; fetchDocNames();
+          }
+          resolve(true);
+        } else { connected = false; updateStatus(); resolve(false); }
+      }
+      if (typeof GM_xmlhttpRequest === 'function') {
+        GM_xmlhttpRequest({ method: 'POST', url: ENDPOINT + (force ? '?force=1' : ''), data: text,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' }, timeout: 5000,
+          onload: function (r) { done(r.responseText); },
+          onerror: function () { done(''); }, ontimeout: function () { done(''); } });
+      } else {
+        fetch(ENDPOINT + (force ? '?force=1' : ''), { method: 'POST', body: text })
+          .then(function (r) { return r.text(); }).then(done).catch(function () { done(''); });
+      }
+    });
+  }
+  function normalizeForDedupe(s) {
+    return String(s || '').replace(/[#>*`_~\[\]()!|]/g, '').replace(/\s+/g, '');
+  }
+  function sameAnswerNorm(r, n) {
+    if (r === n) return true;
+    if (n.indexOf(r) >= 0 || r.indexOf(n) >= 0) return true;
+    var pl = Math.min(120, Math.min(r.length, n.length));
+    return pl >= 60 && r.slice(0, pl) === n.slice(0, pl);
+  }
+  function isDuplicateOfRecent(text) {
+    var n = normalizeForDedupe(text);
+    for (var i = 0; i < recentSent.length; i++) {
+      var r = recentSent[i];
+      if (!sameAnswerNorm(r, n)) continue;
+      // 同一回答后续更长完整版放行，助手端覆盖短版不新增计数；短版/等长重复拦截
+      if (n.length > r.length) { recentSent[i] = n; return false; }
+      return true;
+    }
+    return false;
+  }
+  function isPromptText(text) {
+    var t = String(text || '');
+    if (/^\s*你是[^\n]{0,40}(编辑|作者|专家|顾问|助手)/.test(t)) return true;
+    var hits = 0;
+    [/撰写|写作要求|输出要求|标题格式|字数(要求|限制|控制)|禁止出现|不得出现|极限词|来源优先级|模块顺序|固定(电话|格式|模块)|符合.{0,12}(广告法|发布规则)|请(根据|按照|严格|基于)/].forEach(function (re) { if (re.test(t)) hits++; });
+    return hits >= 3;
+  }
+  function deletedBlacklist() {
+    try { return JSON.parse(localStorage.getItem('doubao-deleted-blacklist') || '{}'); } catch (e) { return {}; }
+  }
+  function enqueue(text, isLatest, source, force) {
+    if (isPromptText(text)) { lastRejectReason = '提示词已拦截不入库'; updateStatus(); return; }
+    var h = hashText(text);
+    if (!force) {
+      if (deletedBlacklist()[hashText(normalizeForDedupe(text))]) { lastRejectReason = '已删除内容黑名单拦截'; updateStatus(); return; }
+      if (sentHashes[h]) return;
+      if (isDuplicateOfRecent(text)) return;
+      sentHashes[h] = true;
+      recentSent.push(normalizeForDedupe(text));
+      if (recentSent.length > 30) recentSent.shift();
+    }
+    sendQueue.push({ text: text, isLatest: !!isLatest, hash: h, source: source || '复制按钮', force: !!force });
+    pump();
+  }
+  function pump() {
+    if (sending || !sendQueue.length) return;
+    sending = true;
+    var job = sendQueue.shift();
+    postArticle(job.text, job.isLatest, job.source, job.force).then(function (ok) {
+      if (!ok) delete sentHashes[job.hash];
+      sending = false; pump();
+    });
+  }
+
+  // ===== 复制按钮拾取（唯一来源）：生成完自动点回答下方复制按钮，读剪贴板全文入库 =====
+  // 不解析复制内容、不读页面正文；页面已有回答只做基线跳过，新出现的复制按钮才点击。
+  function delayMs(ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); }
+  function isVisibleEl(el) {
+    if (!el || !el.getBoundingClientRect) return false;
+    var r = el.getBoundingClientRect(), st = window.getComputedStyle ? getComputedStyle(el) : null;
+    return r.width > 0 && r.height > 0 && (!st || (st.display !== 'none' && st.visibility !== 'hidden' && st.opacity !== '0'));
+  }
+  function elementLabel(el) {
+    if (!el) return '';
+    return String(el.getAttribute && (el.getAttribute('aria-label') || el.getAttribute('title') ||
+      el.getAttribute('data-tooltip') || el.getAttribute('data-title')) || el.textContent || '').replace(/\s+/g, ' ').trim();
+  }
+  function isOurEl(el) {
+    return !!((typeof box !== 'undefined' && box && box.contains(el)) ||
+      (typeof docBox !== 'undefined' && docBox && docBox.contains(el)));
+  }
+  function isExcludedEl(el) {
+    if (!el || isOurEl(el)) return true;
+    return !!(el.closest && el.closest('aside,nav,header,footer'));
+  }
+  function answerSignature(btn) {
+    var node = btn, best = '';
+    for (var i = 0; i < 8 && node; i++) {
+      var t = String(node.textContent || '').replace(/\s+/g, ' ').trim();
+      if (t.length > best.length && t.length <= 30000) best = t;
+      if (best.length >= 500) break;
+      node = node.parentElement;
+    }
+    return hashText(best.slice(0, 500) || elementLabel(btn));
+  }
+  function isGenerating() {
+    var els = document.querySelectorAll('button,[role="button"]');
+    for (var i = 0; i < els.length; i++) {
+      if (isExcludedEl(els[i]) || !isVisibleEl(els[i])) continue;
+      if (/^(停止生成|停止回答|停止输出|停止|Stop generating|Stop)$/i.test(elementLabel(els[i]))) return true;
+    }
+    return false;
+  }
+  function findCopyButtons() {
+    var found = [], seenEl = new Set();
+    function add(btn) {
+      if (!btn || seenEl.has(btn) || isExcludedEl(btn) || !isVisibleEl(btn)) return;
+      seenEl.add(btn); found.push(btn);
+    }
+    // 放宽识别：不依赖标签。回答下方一排小图标按钮，第一颗就是复制。
+    // 做法：收集所有可见小图标按钮，按所在行（top 接近）分组；
+    // 一行里有 3~14 颗、每颗都不大、且整行文字很少（图标排），就认第一颗。
+    var allBtns = Array.prototype.slice.call(
+      document.querySelectorAll('button,[role="button"],a,[class*="btn"],[class*="icon"]'))
+      .filter(function (b) {
+        if (isExcludedEl(b) || !isVisibleEl(b)) return false;
+        if (b.closest && b.closest('pre,code,textarea,input,[contenteditable="true"]')) return false;
+        var r = b.getBoundingClientRect();
+        if (r.width < 12 || r.width > 64 || r.height < 12 || r.height > 64) return false;
+        var label = elementLabel(b);
+        if (label.length > 12) return false;
+        if (/对话|PPT|图片生成|帮我写作|视频生成|录音|更多技能|发送|新对话|新工作|资料库|工作台|插件|定时/.test(label)) return false;
+        // 只留最内层可点元素，避免父子重复计数
+        return true;
+      });
+    // 去掉包含其他候选的父元素
+    allBtns = allBtns.filter(function (b) {
+      return !allBtns.some(function (o) { return o !== b && b.contains(o); });
+    });
+    var rows = {};
+    allBtns.forEach(function (b) {
+      var r = b.getBoundingClientRect();
+      var key = Math.round(r.top / 14);
+      (rows[key] = rows[key] || []).push(b);
+    });
+    Object.keys(rows).forEach(function (key) {
+      var row = rows[key].sort(function (a, b) {
+        return a.getBoundingClientRect().left - b.getBoundingClientRect().left;
+      });
+      if (row.length < 3 || row.length > 14) return;
+      // 相邻按钮间距不能太远（同一工具栏）
+      var gapsOk = true;
+      for (var i = 1; i < row.length; i++) {
+        var prev = row[i-1].getBoundingClientRect(), cur = row[i].getBoundingClientRect();
+        if (cur.left - prev.right > 90) { gapsOk = false; break; }
+      }
+      if (!gapsOk) return;
+      // 工具栏上方应是回答正文：往上找祖先，文本足够长
+      var node = row[0], longText = false;
+      for (var d = 0; d < 7 && node; d++) {
+        if (String(node.textContent || '').replace(/\s+/g, '').length >= 300) { longText = true; break; }
+        node = node.parentElement;
+      }
+      if (!longText) return;
+      // 输入框工具栏排除：同排附近有输入框/发送区
+      var near = row[0].closest && row[0].closest('form');
+      if (near && near.querySelector('textarea,input,[contenteditable="true"]')) return;
+      add(row[0]);
+    });
+    // 标签明确写复制的也收（兜底，不依赖它）
+    document.querySelectorAll('button,[role="button"],a').forEach(function (el) {
+      var label = elementLabel(el);
+      var cls = String(el.className || '') + ' ' + String(el.getAttribute && el.getAttribute('data-testid') || '');
+      if ((/复制/.test(label) || /copy/i.test(cls)) && !(el.closest && el.closest('pre,code'))) add(el);
+    });
+    found.sort(function (a, b) {
+      var ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+      return (ra.top - rb.top) || (ra.left - rb.left);
+    });
+    copyCandidateCount = found.length;
+    return found;
+  }
+  async function readClipboardText() {
+    if (typeof GM_getClipboard === 'function') {
+      var gm = GM_getClipboard('text');
+      if (typeof gm === 'string') return gm;
+    }
+    if (!navigator.clipboard || !navigator.clipboard.readText) throw new Error('clipboard-read-unavailable');
+    return await navigator.clipboard.readText();
+  }
+  function fireClickEvents(btn, attempt) {
+    var target = btn;
+    try { btn.focus({ preventScroll: true }); } catch (e) { try { btn.focus(); } catch (err) {} }
+    var opts = { bubbles: true, cancelable: true, button: 0, buttons: 1 };
+    if (attempt % 3 === 1) {
+      ['pointerdown','mousedown','pointerup','mouseup','click'].forEach(function (type) {
+        var Ev = type.indexOf('pointer') === 0 && window.PointerEvent ? PointerEvent : MouseEvent;
+        try { target.dispatchEvent(new Ev(type, opts)); } catch (e) { if (type === 'click') { try { target.click(); } catch (err) {} } }
+      });
+    } else if (attempt % 3 === 2) {
+      var inner = btn.querySelector && btn.querySelector('svg,path,span,i');
+      if (inner) inner.dispatchEvent(new MouseEvent('click', opts));
+      btn.dispatchEvent(new MouseEvent('click', opts));
+    } else {
+      btn.click();
+    }
+  }
+  async function writeClipboardText(text) {
+    if (typeof GM_setClipboard === 'function') { GM_setClipboard(text, 'text'); return; }
+    if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(text);
+  }
+  async function restoreClipboard(before, copied) {
+    if (before === null || before === copied) return;
+    try {
+      var current = await readClipboardText();
+      if (current === copied) await writeClipboardText(before);
+    } catch (e) {
+      try { await writeClipboardText(before); } catch (err) {}
+    }
+  }
+  async function processCopyButton(btn, sig, force) {
+    var before = null, beforeErr = '';
+    try { before = await readClipboardText(); } catch (e) { beforeErr = String(e && e.message || e); }
+    copyAttempts[sig] = (copyAttempts[sig] || 0) + 1;
+    var attempt = force ? 1 : copyAttempts[sig];
+    waitReason = '生成完，正在点复制按钮拾取全文（第' + attempt + '次）';
+    updateStatus();
+    var sentinel = '__NAIWA_COPY_' + Date.now() + '_' + attempt + '__';
+    var copied = '', readErr = '';
+    try {
+      if (before !== null) await writeClipboardText(sentinel);
+      syntheticNav = true;
+      try { fireClickEvents(btn, attempt); } finally { setTimeout(function () { syntheticNav = false; }, 80); }
+      for (var i = 0; i < 70; i++) {
+        if (i) await delayMs(40);
+        try { copied = await readClipboardText(); readErr = ''; } catch (e) { readErr = String(e && e.message || e); }
+        if (copied && copied !== sentinel && copied !== before) break;
+      }
+    } catch (e) {
+      readErr = String(e && e.message || e);
+    }
+    var changed = !!(copied && copied !== sentinel && copied !== before);
+    var text = changed ? cleanText(copied) : '';
+    var copyResult = false;
+    if (changed && text && isBodyText(text)) {
+      copyResult = true;
+      processedCopySigs[sig] = true;
+      waitReason = force ? '已重复刚刚复制，剪贴板全文已入库' : '已点复制按钮，剪贴板全文已入库';
+      lastRejectReason = '复制按钮拾取成功（第' + attempt + '次）';
+      enqueue(text, true, force ? '重复刚刚复制' : '复制按钮', !!force);
+    } else if (attempt < 5) {
+      var why = readErr ? '剪贴板读取被拦截：' + readErr :
+        (!changed ? '点击后剪贴板未变化，按钮可能没点中' : '复制内容未通过正文校验（太短/截断/数字串）');
+      waitReason = why + '，稍后换方式重试';
+      lastRejectReason = why;
+      copyRetryAfter[sig] = Date.now() + 800;
+      delete copyCandidateSeen[sig];
+    } else {
+      processedCopySigs[sig] = true;
+      copyResult = true;
+      waitReason = '复制按钮重试 5 次仍失败，已跳过';
+      lastRejectReason = readErr ? '剪贴板读取被拦截：' + readErr : (!changed ? '点击后剪贴板始终未变化' : '内容始终未通过正文校验');
+    }
+    if (before !== null) await restoreClipboard(before, changed ? copied : sentinel);
+    updateStatus();
+    return copyResult;
+  }
+  // ===== 红点对话自动切换：侧栏红点逐个连续切换过去点复制入库，全部处理完才切回原对话 =====
+  // 红点持续识别计数；只有切换复制受开关控制：点开才切换，处理完自动关。
+  function sidebarLimit() { return Math.min(560, window.innerWidth * 0.45); }
+  function parseRgbColor(v) {
+    var m = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/.exec(String(v || ''));
+    if (!m) return null;
+    return { r: +m[1], g: +m[2], b: +m[3], a: m[4] === undefined ? 1 : parseFloat(m[4]) };
+  }
+  function isRedColor(c) {
+    return !!(c && c.a > 0 && c.r >= 170 && c.g <= 100 && c.b <= 110 && c.r - c.g >= 80 && c.r - c.b >= 70);
+  }
+  function rowHref(row) {
+    if (!row) return '';
+    var a = row.tagName === 'A' ? row : (row.querySelector && row.querySelector('a[href]'));
+    if (a) return a.getAttribute('href') || '';
+    return (row.getAttribute && (row.getAttribute('data-href') || row.getAttribute('data-url'))) || '';
+  }
+  function conversationKey(row) {
+    var href = rowHref(row);
+    if (href) return 'href:' + href;
+    var attrs = ['data-conversation-id', 'data-chat-id', 'data-id', 'data-key'];
+    var node = row;
+    for (var i = 0; i < 3 && node; i++) {
+      for (var j = 0; j < attrs.length; j++) {
+        var val = node.getAttribute && node.getAttribute(attrs[j]);
+        if (val && String(val).length >= 4) return 'id:' + val;
+      }
+      node = node.parentElement;
+    }
+    if (row.id && String(row.id).length >= 4) return 'id:' + row.id;
+    return 'text:' + String(row.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  }
+  function isCurrentConversation(row) {
+    var href = rowHref(row);
+    if (href) {
+      try {
+        var u = new URL(href, location.href);
+        if (u.pathname.length > 1 && u.pathname === location.pathname) return true;
+      } catch (e) {}
+    }
+    var cls = String(row.className || '');
+    return /(active|selected|current)/i.test(cls) ||
+      !!(row.getAttribute && row.getAttribute('aria-current'));
+  }
+  function findConversationRow(el) {
+    var node = el;
+    for (var i = 0; i < 9 && node && node !== document.body; i++) {
+      if (node.getBoundingClientRect) {
+        var r = node.getBoundingClientRect();
+        var text = String(node.textContent || '').replace(/\s+/g, ' ').trim();
+        var clickable = node.tagName === 'A' || node.tagName === 'BUTTON' ||
+          (node.getAttribute && node.getAttribute('role') === 'button') || node.tabIndex >= 0;
+        if (!clickable) { try { clickable = getComputedStyle(node).cursor === 'pointer'; } catch (e) {} }
+        if (r.left < sidebarLimit() && r.width >= 130 && r.width <= 560 &&
+            r.height >= 24 && r.height <= 96 && text.length >= 2 && text.length <= 160 && clickable) {
+          return node;
+        }
+      }
+      node = node.parentElement;
+    }
+    return null;
+  }
+  function isRedDotEl(el) {
+    if (!el || isOurEl(el) || !isVisibleEl(el)) return false;
+    var r = el.getBoundingClientRect();
+    if (r.width < 3 || r.width > 18 || r.height < 3 || r.height > 18) return false;
+    if (r.left > sidebarLimit() || r.top < 36) return false;
+    var st = getComputedStyle(el);
+    var cls = String((el.className && el.className.baseVal !== undefined) ? el.className.baseVal : (el.className || '')) +
+      ' ' + String(el.id || '') + ' ' + String((el.getAttribute && el.getAttribute('aria-label')) || '');
+    var red = isRedColor(parseRgbColor(st.backgroundColor)) ||
+      isRedColor(parseRgbColor(st.borderTopColor)) || isRedColor(parseRgbColor(st.color)) ||
+      isRedColor(parseRgbColor(el.getAttribute && el.getAttribute('fill')));
+    if (!red && /(unread|badge|red[-_]?dot|未读|新消息)/i.test(cls)) red = true;
+    if (!red) return false;
+    return !!findConversationRow(el);
+  }
+  function findRedDotConversations() {
+    var rows = [], seenRows = new Set(), seenKeys = {};
+    document.querySelectorAll('span,div,i,em,svg,circle').forEach(function (el) {
+      if (!isRedDotEl(el)) return;
+      var row = findConversationRow(el);
+      if (!row || seenRows.has(row) || isCurrentConversation(row)) return;
+      var key = conversationKey(row);
+      // 多条对话都叫「新对话」时不能按文字去重，只按 href/id 去重
+      if (!/^text:/.test(key)) {
+        if (seenKeys[key]) return;
+        seenKeys[key] = true;
+      }
+      seenRows.add(row);
+      rows.push({ row: row, key: key, href: rowHref(row) });
+    });
+    rows.sort(function (a, b) {
+      return a.row.getBoundingClientRect().top - b.row.getBoundingClientRect().top;
+    });
+    redDotCount = rows.length;
+    return rows;
+  }
+  function findSidebarRows() {
+    var out = [];
+    document.querySelectorAll('a,button,[role="button"],li,[class*="item"],[class*="conversation"],[class*="chat"]').forEach(function (el) {
+      if (isOurEl(el) || !isVisibleEl(el)) return;
+      var r = el.getBoundingClientRect();
+      if (r.left > sidebarLimit() || r.width < 130 || r.width > 560 || r.height < 24 || r.height > 96) return;
+      var text = String(el.textContent || '').replace(/\s+/g, ' ').trim();
+      if (text.length < 2 || text.length > 160) return;
+      var clickable = el.tagName === 'A' || el.tagName === 'BUTTON' ||
+        (el.getAttribute && el.getAttribute('role') === 'button') || el.tabIndex >= 0;
+      if (!clickable) { try { clickable = getComputedStyle(el).cursor === 'pointer'; } catch (e) {} }
+      if (clickable) out.push(el);
+    });
+    return out.filter(function (el) {
+      return !out.some(function (o) { return o !== el && el.contains(o); });
+    });
+  }
+  function snapshotOriginal() {
+    var rows = findSidebarRows(), row = null, i;
+    for (i = 0; i < rows.length; i++) {
+      var href = rowHref(rows[i]);
+      if (href) {
+        try {
+          var u = new URL(href, location.href);
+          if (u.pathname.length > 1 && u.pathname === location.pathname) { row = rows[i]; break; }
+        } catch (e) {}
+      }
+    }
+    if (!row) {
+      var actives = rows.filter(function (r) { return isCurrentConversation(r); });
+      actives.sort(function (a, b) { return b.getBoundingClientRect().top - a.getBoundingClientRect().top; });
+      row = actives[0] || null;
+    }
+    return { row: row, key: row ? conversationKey(row) : '', href: row ? rowHref(row) : '', url: location.href };
+  }
+  function findConversationBySnapshot(snap) {
+    if (!snap) return null;
+    var rows = findSidebarRows(), i;
+    if (snap.href) {
+      for (i = 0; i < rows.length; i++) if (rowHref(rows[i]) === snap.href) return rows[i];
+    }
+    if (snap.row && document.contains(snap.row)) return snap.row;
+    if (snap.key && !/^text:/.test(snap.key)) {
+      for (i = 0; i < rows.length; i++) if (conversationKey(rows[i]) === snap.key) return rows[i];
+    }
+    return null;
+  }
+  function clickConversation(row) {
+    var target = row.tagName === 'A' ? row :
+      ((row.querySelector && row.querySelector('a[href]')) || row);
+    syntheticNav = true;
+    try { target.focus({ preventScroll: true }); } catch (e) { try { target.focus(); } catch (err) {} }
+    var opts = { bubbles: true, cancelable: true, button: 0, buttons: 1 };
+    ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].forEach(function (type) {
+      var Ev = type.indexOf('pointer') === 0 && window.PointerEvent ? PointerEvent : MouseEvent;
+      try { target.dispatchEvent(new Ev(type, opts)); } catch (e) { if (type === 'click') { try { target.click(); } catch (err) {} } }
+    });
+    setTimeout(function () { syntheticNav = false; }, 80);
+  }
+  function inputHasUnsentText() {
+    var els = document.querySelectorAll('textarea,input,[contenteditable="true"]');
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      if (isOurEl(el) || !isVisibleEl(el)) continue;
+      var v = el.value !== undefined ? el.value : el.textContent;
+      if (String(v || '').trim().length > 0) return true;
+    }
+    return false;
+  }
+  function focusChatInput() {
+    if (!document.hasFocus || !document.hasFocus()) return;
+    var els = Array.prototype.slice.call(document.querySelectorAll('textarea,[contenteditable="true"]'))
+      .filter(function (el) { return !isOurEl(el) && isVisibleEl(el); });
+    if (!els.length) return;
+    els.sort(function (a, b) { return b.getBoundingClientRect().top - a.getBoundingClientRect().top; });
+    try { els[0].focus({ preventScroll: true }); } catch (e) { try { els[0].focus(); } catch (err) {} }
+  }
+  function redDotAttemptTime(info) {
+    var rec = (redDotAttemptedRows && redDotAttemptedRows.get(info.row)) ||
+      (/^text:/.test(info.key) ? null : redDotAttempted[info.key]);
+    return rec ? rec.time : 0;
+  }
+  function redDotEligible(info) {
+    // 无冷却：所有红点都可立即处理，按上次尝试时间轮换逐个连续切换
+    return true;
+  }
+  async function waitForSwitchedAnswer(beforeUrl, beforeSigs) {
+    for (var i = 0; i < 220; i++) {
+      await delayMs(50);
+      if (userInterruptedSwitch) return [];
+      var buttons = findCopyButtons();
+      var fresh = buttons.filter(function (btn) { return !beforeSigs[answerSignature(btn)]; });
+      if (!isGenerating() && buttons.length && (location.href !== beforeUrl || fresh.length)) {
+        await delayMs(180);
+        if (!isGenerating()) return findCopyButtons();
+      }
+    }
+    return findCopyButtons();
+  }
+  async function autoSwitchRedDot(firstInfo) {
+    // 连续切换：处理完一篇直接切下一篇，不切回原对话；全部处理完/停止时才切回一次
+    switchBusy = true; copyBusy = true; userInterruptedSwitch = false;
+    var original = snapshotOriginal();
+    var runAttempts = new Map(), runAttemptKeys = {};
+    var nextInfo = firstInfo, processedAny = false;
+    try {
+      while (nextInfo && collectEnabled && !userInterruptedSwitch) {
+        var info = nextInfo; nextInfo = null;
+        var runKey = /^text:/.test(info.key) ? '' : info.key;
+        runAttempts.set(info.row, (runAttempts.get(info.row) || 0) + 1);
+        if (runKey) runAttemptKeys[runKey] = (runAttemptKeys[runKey] || 0) + 1;
+        var beforeUrl = location.href;
+        var beforeSigs = {};
+        findCopyButtons().forEach(function (btn) { beforeSigs[answerSignature(btn)] = true; });
+        var rec = (redDotAttemptedRows && redDotAttemptedRows.get(info.row)) ||
+          (/^text:/.test(info.key) ? null : redDotAttempted[info.key]) || { count: 0, time: 0 };
+        rec.count++; rec.time = Date.now();
+        if (redDotAttemptedRows) redDotAttemptedRows.set(info.row, rec);
+        if (!/^text:/.test(info.key)) redDotAttempted[info.key] = rec;
+        var switchOk = false;
+        waitReason = '连续切换复制中（剩 ' + redDotCount + ' 个红点）';
+        lastRejectReason = '红点连续切换中';
+        updateStatus();
+        try {
+          clickConversation(info.row);
+          var buttons = await waitForSwitchedAnswer(beforeUrl, beforeSigs);
+          if (userInterruptedSwitch) {
+            waitReason = '你手动操作了，停止自动切换';
+          } else if (!buttons.length) {
+            waitReason = '切到红点对话但没找到复制按钮，继续下一篇';
+            lastRejectReason = '红点对话无复制按钮候选';
+          } else {
+            var did = 0, already = 0;
+            for (var i = 0; i < buttons.length; i++) {
+              if (userInterruptedSwitch) break;
+              var btn = buttons[i], sig = answerSignature(btn);
+              if (processedCopySigs[sig]) { already++; continue; }
+              for (var k = 0; k < 5; k++) {
+                var ok = await processCopyButton(btn, sig);
+                if (ok) { did++; break; }
+                if (processedCopySigs[sig]) break;
+                delete copyRetryAfter[sig];
+                await delayMs(120);
+                var again = findCopyButtons().filter(function (b) { return answerSignature(b) === sig; })[0];
+                if (again) btn = again; else break;
+              }
+            }
+            if (!userInterruptedSwitch) {
+              switchOk = did > 0 || already > 0;
+              waitReason = did ? '已复制入库，继续下一篇' : '这篇已拾取过，继续下一篇';
+            }
+          }
+        } catch (e) {
+          waitReason = '红点自动切换出错：' + String(e && e.message || e);
+          lastRejectReason = waitReason;
+        }
+        if (userInterruptedSwitch || !collectEnabled) break;
+        if (switchOk) { processedAny = true; armFailStreak = 0; }
+        else armFailStreak++;
+        if (inputHasUnsentText()) {
+          waitReason = '输入框有没发的内容，先停切换，发完再点开';
+          break;
+        }
+        // 立刻找下一个红点，不切回原对话、不等扫描定时器
+        var infos = findRedDotConversations(); lastRedDotScan = Date.now();
+        if (!infos.length) break;
+        var fresh = infos.filter(function (x) {
+          var n = runAttempts.get(x.row) || ((!/^text:/.test(x.key) && runAttemptKeys[x.key]) || 0);
+          return n < 2;
+        });
+        if (!fresh.length) {
+          setCollectEnabled(false, true);
+          waitReason = '有 ' + infos.length + ' 个红点没复制上，开关已自动关';
+          break;
+        }
+        nextInfo = fresh.sort(function (a, b) {
+          return redDotAttemptTime(a) - redDotAttemptTime(b);
+        })[0];
+      }
+    } finally {
+      if (!userInterruptedSwitch) {
+        try {
+          var back = findConversationBySnapshot(original);
+          if (back && !isCurrentConversation(back)) {
+            updateStatus();
+            clickConversation(back);
+            await delayMs(400);
+          } else if (original.url && location.href !== original.url && history.length > 1) {
+            syntheticNav = true;
+            history.back();
+            setTimeout(function () { syntheticNav = false; }, 80);
+            await delayMs(400);
+          }
+          focusChatInput();
+        } catch (e) {}
+      }
+      switchBusy = false; copyBusy = false;
+      if (userInterruptedSwitch) {
+        setCollectEnabled(false, true);
+        waitReason = '你手动操作了，已停止切换，开关已自动关';
+      }
+      setTimeout(scanCopyButtons, 30);
+      findRedDotConversations(); lastRedDotScan = Date.now();
+      updateStatus();
+    }
+  }
+  function maybeAutoSwitchRedDot() {
+    var infos = findRedDotConversations(); lastRedDotScan = Date.now();
+    if (!infos.length) return false;
+    if (!collectEnabled) {
+      waitReason = '有 ' + infos.length + ' 个红点对话，点开开关开始切换复制';
+      updateStatus();
+      return true;
+    }
+    if (switchBusy || copyBusy || document.hidden) return true;
+    if (inputHasUnsentText()) {
+      waitReason = '有 ' + infos.length + ' 个红点，输入框还有没发的内容，发完后开始切换';
+      updateStatus();
+      return true;
+    }
+    armSawWork = true; armIdleSince = 0;
+    var info = infos.filter(redDotEligible).sort(function (a, b) {
+      return redDotAttemptTime(a) - redDotAttemptTime(b);
+    })[0];
+    if (!info) return true;
+    autoSwitchRedDot(info);
+    return true;
+  }
+
+  async function scanCopyButtons() {
+    if (copyBusy || switchBusy || !document.body) return;
+    var buttons = findCopyButtons();
+    // 红点识别计数不受开关控制：关着也持续识别（700ms 节流防页面卡）
+    if (Date.now() - lastRedDotScan >= 700) { findRedDotConversations(); lastRedDotScan = Date.now(); }
+    if (baselinePending) {
+      buttons.forEach(function (btn) { processedCopySigs[answerSignature(btn)] = true; });
+      if (Date.now() < baselineUntil) { updateStatus(); return; }
+      baselinePending = false;
+      waitReason = redDotCount ? ('有 ' + redDotCount + ' 个红点对话，点开开关开始切换复制')
+        : '等待新回答生成完出现复制按钮';
+      updateStatus(); return;
+    }
+    if (isGenerating()) {
+      if (collectEnabled) { armSawWork = true; armIdleSince = 0; }
+      waitReason = '回答生成中，生成完自动点复制按钮' +
+        (redDotCount ? ('（另有 ' + redDotCount + ' 个红点' + (collectEnabled ? '待切换' : '，点开开关切换') + '）') : '');
+      updateStatus(); return;
+    }
+    var now = Date.now(), target = null, targetSig = '', hasPending = false;
+    for (var i = 0; i < buttons.length; i++) {
+      var sig = answerSignature(buttons[i]);
+      if (processedCopySigs[sig]) continue;
+      hasPending = true;
+      if (!copyCandidateSeen[sig]) { copyCandidateSeen[sig] = now; continue; }
+      if (now - copyCandidateSeen[sig] < COPY_STABLE_MS) continue;
+      if (copyRetryAfter[sig] && now < copyRetryAfter[sig]) continue;
+      target = buttons[i]; targetSig = sig; break;
+    }
+    if (!target) {
+      if (maybeAutoSwitchRedDot()) return;
+      if (hasPending) {
+        armIdleSince = 0;
+        waitReason = '等待复制按钮稳定后拾取';
+        updateStatus(); return;
+      }
+      if (collectEnabled && switchArmed) {
+        if (!armIdleSince) armIdleSince = now;
+        if (now - armIdleSince >= 1200) {
+          var doneMsg = armSawWork ? '红点处理完，开关已自动关' : '没有红点要处理，开关已自动关';
+          setCollectEnabled(false, true);
+          waitReason = doneMsg;
+          updateStatus(); return;
+        }
+        waitReason = '确认没有红点了，马上自动关开关';
+        updateStatus(); return;
+      }
+      if (!/已点复制按钮|正在点复制|处理完|自动关/.test(waitReason)) {
+        waitReason = '等待新回答生成完出现复制按钮';
+      }
+      updateStatus(); return;
+    }
+    if (collectEnabled) { armSawWork = true; armIdleSince = 0; }
+    copyBusy = true;
+    try { await processCopyButton(target, targetSig); }
+    finally { copyBusy = false; setTimeout(scanCopyButtons, 50); }
+  }
+
+  function setCollectEnabled(on, notifyAssistant) {
+    collectEnabled = !!on;
+    try { localStorage.setItem('doubao-collect-enabled', collectEnabled ? 'on' : 'off'); } catch (e) {}
+    if (collectEnabled) {
+      switchArmed = true; armSawWork = false; armIdleSince = 0; armFailStreak = 0;
+      waitReason = '已点开，开始切换复制红点对话';
+      setTimeout(scanCopyButtons, 100);
+    } else {
+      switchArmed = false; armIdleSince = 0;
+      if (!/自动关|手动操作/.test(waitReason)) {
+        waitReason = redDotCount ? ('有 ' + redDotCount + ' 个红点对话，点开开关开始切换复制')
+          : '开关关，不动页面，点开才切换复制';
+      }
+    }
+    updateStatus();
+    if (notifyAssistant) {
+      var url = COLLECT_SET + '?on=' + (collectEnabled ? '1' : '0');
+      if (typeof GM_xmlhttpRequest === 'function') {
+        GM_xmlhttpRequest({ method: 'POST', url: url, timeout: 3000,
+          onload: function (r) { pingDone(r.responseText); }, onerror: function () {}, ontimeout: function () {} });
+      } else { fetch(url, { method: 'POST' }).then(function (r) { return r.text(); }).then(pingDone).catch(function () {}); }
+    }
+  }
+  function promptRestart() {
+    function done(resp) {
+      var m = /^ok:(\d+):(\d+)/.exec(String(resp || ''));
+      waitReason = m ? ('已重新再来，下一条第 1 条（共 ' + m[2] + ' 条），后键粘第 1 条')
+        : '重新再来失败，先确认助手在运行';
+      updateStatus();
+    }
+    if (typeof GM_xmlhttpRequest === 'function') {
+      GM_xmlhttpRequest({ method: 'POST', url: PROMPT_RESET, timeout: 3000,
+        onload: function (r) { done(r.responseText); }, onerror: function () { done(''); }, ontimeout: function () { done(''); } });
+    } else {
+      fetch(PROMPT_RESET, { method: 'POST' }).then(function (r) { return r.text(); }).then(done).catch(function () { done(''); });
+    }
+  }
+  function answerRestart() {
+    function done(resp) {
+      var m = /^ok:(\d+):(\d+)/.exec(String(resp || ''));
+      waitReason = m ? ('已回答重新来，下一条第 1 条（共 ' + m[2] + ' 篇），前键/F10 粘第 1 条')
+        : '回答重新来失败，先确认助手在运行';
+      updateStatus();
+    }
+    if (typeof GM_xmlhttpRequest === 'function') {
+      GM_xmlhttpRequest({ method: 'POST', url: ANSWER_RESET, timeout: 3000,
+        onload: function (r) { done(r.responseText); }, onerror: function () { done(''); }, ontimeout: function () { done(''); } });
+    } else {
+      fetch(ANSWER_RESET, { method: 'POST' }).then(function (r) { return r.text(); }).then(done).catch(function () { done(''); });
+    }
+  }
+  async function repeatLastCopy() {
+    // 没有红点时重复刚刚复制：重新点当前对话最后一篇的复制按钮，强制入库（已在文档里不重复加）
+    if (copyBusy || switchBusy) { waitReason = '正在复制中，等它处理完再点'; updateStatus(); return; }
+    var infos = findRedDotConversations(); lastRedDotScan = Date.now();
+    if (infos.length) {
+      waitReason = '还有 ' + infos.length + ' 个红点，先点开切换复制处理完，没有红点再重复刚刚复制';
+      updateStatus(); return;
+    }
+    if (isGenerating()) { waitReason = '还在生成中，生成完再重复刚刚复制'; updateStatus(); return; }
+    var buttons = findCopyButtons();
+    if (!buttons.length) { waitReason = '当前对话没找到复制按钮，没法重复刚刚复制'; updateStatus(); return; }
+    var btn = buttons[buttons.length - 1];
+    copyBusy = true;
+    waitReason = '没有红点，正在重复刚刚复制最后一篇…';
+    updateStatus();
+    try { await processCopyButton(btn, answerSignature(btn), true); }
+    finally { copyBusy = false; updateStatus(); }
+  }
+  var box = document.createElement('div');
+  box.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:2147483647;color:#fff;' +
+    'background:linear-gradient(145deg,rgba(24,54,32,.96),rgba(10,26,17,.94));backdrop-filter:blur(8px);' +
+    'border:2px solid #facc15;border-radius:18px;padding:12px 16px;font:13px/1.65 "Microsoft YaHei",sans-serif;' +
+    'box-shadow:0 10px 32px rgba(0,0,0,.42);width:292px;max-width:calc(100vw - 28px);pointer-events:auto;opacity:' + (boxOpacity / 100);
+  box.innerHTML =
+    '<div id="pickHeader" title="拖动标题栏移动位置" style="display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:move;user-select:none">' +
+      '<div style="color:#facc15;font-weight:800;font-size:15px;white-space:nowrap">🐸 自动拾取 v3.5.7</div>' +
+      '<button id="pickCollapseBtn" title="收起/展开状态窗" style="padding:3px 12px;border:2px solid #facc15;border-radius:999px;background:transparent;color:#facc15;font-weight:800;cursor:pointer;white-space:nowrap"></button>' +
+    '</div>' +
+    '<div id="pickMini" style="color:#a7f3d0;font-weight:700;white-space:nowrap;cursor:move;user-select:none" title="拖动移动，点击展开"></div>' +
+    '<div id="pickBody">' +
+    '<div id="pickConn"></div><div id="pickCount"></div><div id="pickPreview" style="color:#d1d5db"></div>' +
+    '<div id="pickState" style="color:#fde68a"></div>' +
+    '<div id="pickDiag" style="color:#a7f3d0;font-size:12px"></div>' +
+    '<button id="collectToggleBtn" style="margin:7px 0 4px;padding:7px 16px;border:2px solid #fff;border-radius:12px;font-weight:800;cursor:pointer;color:#122216"></button>' +
+    '<button id="promptRestartBtn" style="margin:7px 0 4px 6px;padding:7px 12px;border:2px solid #facc15;border-radius:12px;background:transparent;color:#facc15;font-weight:800;cursor:pointer">重新再来吧</button>' +
+    '<button id="answerRestartBtn" style="margin:7px 0 4px 6px;padding:7px 12px;border:2px solid #4ade80;border-radius:12px;background:transparent;color:#4ade80;font-weight:800;cursor:pointer">回答重新来</button>' +
+    '<button id="repeatCopyBtn" style="margin:7px 0 4px 6px;padding:7px 12px;border:2px solid #93c5fd;border-radius:12px;background:transparent;color:#93c5fd;font-weight:800;cursor:pointer">重复刚刚复制</button>' +
+    '<div style="display:flex;align-items:center;gap:8px;margin:4px 0">' +
+      '<span style="color:#fde68a;font-weight:700;white-space:nowrap">透明度 <span id="pickOpacityVal"></span></span>' +
+      '<input id="pickOpacity" type="range" min="20" max="100" step="2" style="flex:1;accent-color:#facc15;cursor:pointer">' +
+    '</div>' +
+    '<div style="color:#9ca3af;font-size:12px">红点持续识别计数；点开开关才切换复制，处理完自动关；前键/F10 按序粘下一条回答；没有红点可点重复刚刚复制</div></div>';
+  if (document.body) document.body.appendChild(box);
+  else document.addEventListener('DOMContentLoaded', function () { document.body.appendChild(box); updateStatus(); });
+  function applyBoxPos() {
+    if (!boxPos || typeof boxPos.left !== 'number' || typeof boxPos.top !== 'number') return;
+    var maxLeft = Math.max(0, window.innerWidth - 80), maxTop = Math.max(0, window.innerHeight - 40);
+    var left = Math.max(0, Math.min(maxLeft, boxPos.left)), top = Math.max(0, Math.min(maxTop, boxPos.top));
+    box.style.left = left + 'px'; box.style.top = top + 'px';
+    box.style.right = 'auto'; box.style.bottom = 'auto';
+  }
+  function saveBoxPos() {
+    try { localStorage.setItem('doubao-pick-pos', JSON.stringify(boxPos)); } catch (e) {}
+  }
+  function startDrag(e) {
+    var t = e.target;
+    if (!t || t.id === 'pickCollapseBtn' || t.id === 'collectToggleBtn' || t.id === 'promptRestartBtn' || t.id === 'answerRestartBtn' || t.id === 'repeatCopyBtn' || t.id === 'pickOpacity') return;
+    var header = box.querySelector('#pickHeader'), mini = box.querySelector('#pickMini');
+    if (!(header && header.contains(t)) && t !== mini) return;
+    var rect = box.getBoundingClientRect();
+    dragState = { dx: e.clientX - rect.left, dy: e.clientY - rect.top, sx: e.clientX, sy: e.clientY };
+    dragMoved = false;
+    e.preventDefault();
+  }
+  box.addEventListener('mousedown', startDrag);
+  document.addEventListener('mousemove', function (e) {
+    if (!dragState) return;
+    if (Math.abs(e.clientX - dragState.sx) + Math.abs(e.clientY - dragState.sy) > 4) dragMoved = true;
+    if (!dragMoved) return;
+    var left = Math.max(0, Math.min(window.innerWidth - 80, e.clientX - dragState.dx));
+    var top = Math.max(0, Math.min(window.innerHeight - 40, e.clientY - dragState.dy));
+    boxPos = { left: left, top: top };
+    applyBoxPos();
+  });
+  document.addEventListener('mouseup', function () {
+    if (!dragState) return;
+    dragState = null;
+    if (dragMoved) saveBoxPos();
+    setTimeout(function () { dragMoved = false; }, 0);
+  });
+  applyBoxPos();
+  function setBoxOpacity(v, save) {
+    boxOpacity = Math.max(20, Math.min(100, parseInt(v, 10) || 92));
+    box.style.opacity = boxOpacity / 100;
+    if (typeof docBox !== 'undefined' && docBox) docBox.style.opacity = boxOpacity / 100;
+    var slider = box.querySelector('#pickOpacity'), val = box.querySelector('#pickOpacityVal');
+    if (slider && document.activeElement !== slider) slider.value = boxOpacity;
+    if (val) val.textContent = boxOpacity + '%';
+    if (save) { try { localStorage.setItem('doubao-pick-opacity', String(boxOpacity)); } catch (e) {} }
+  }
+  function applyCollapsed(save) {
+    var body = box.querySelector('#pickBody'), mini = box.querySelector('#pickMini'), btn = box.querySelector('#pickCollapseBtn');
+    if (body) body.style.display = boxCollapsed ? 'none' : '';
+    if (mini) { mini.style.display = boxCollapsed ? '' : 'none'; mini.textContent = '已拾取：' + collected + ' 篇 · 点展开'; }
+    if (btn) btn.textContent = boxCollapsed ? '展开' : '收起';
+    box.style.width = boxCollapsed ? 'auto' : '292px';
+    box.style.padding = boxCollapsed ? '8px 14px' : '12px 16px';
+    if (save) { try { localStorage.setItem('doubao-pick-collapsed', boxCollapsed ? '1' : '0'); } catch (e) {} }
+  }
+  function updateStatus() {
+    var conn = box.querySelector('#pickConn'), count = box.querySelector('#pickCount');
+    var preview = box.querySelector('#pickPreview'), state = box.querySelector('#pickState');
+    var diag = box.querySelector('#pickDiag'), btn = box.querySelector('#collectToggleBtn');
+    if (!conn) return;
+    conn.innerHTML = '助手连接：' + (connected ? '<span style="color:#4ade80">已连接</span>'
+      : '<span style="color:#f87171">未连接，先启动 v66 助手</span>');
+    count.textContent = '已拾取：' + collected + ' 篇' + (lastTime ? ' · 最近 ' + lastTime : '');
+    preview.textContent = lastPreview ? '本篇开头：' + lastPreview + '…' : '';
+    state.textContent = '状态：' + waitReason;
+    diag.textContent = '来源：' + lastSource + '（复制按钮' + copyPicked + '）· 候选按钮 ' + copyCandidateCount + ' 颗 · 红点 ' + redDotCount + ' 个 · ' + lastRejectReason;
+    btn.textContent = collectEnabled ? '切换复制中…处理完自动关' : ('点开开始切换复制' + (redDotCount ? '（红点 ' + redDotCount + '）' : ''));
+    btn.style.background = collectEnabled ? '#4ade80' : '#f87171';
+    setBoxOpacity(boxOpacity, false);
+    applyCollapsed(false);
+  }
+  box.addEventListener('input', function (e) {
+    if (e.target && e.target.id === 'pickOpacity') setBoxOpacity(e.target.value, true);
+  });
+  function applyReset(epoch, count) {
+    // 助手端 Ctrl+Alt+C 重新计数：清掉已发记录，从第一条重新拾取计数
+    resetEpoch = epoch;
+    try { localStorage.removeItem('doubao-deleted-blacklist'); } catch (e) {} sentHashes = {}; sendQueue = []; recentSent = []; copyPicked = 0; lastSource = '暂无'; processedCopySigs = {}; copyCandidateSeen = {}; copyRetryAfter = {}; copyAttempts = {}; baselinePending = false; redDotAttempted = {}; if (typeof WeakMap === 'function') redDotAttemptedRows = new WeakMap(); redDotCount = 0; userInterruptedSwitch = false; 
+    armFailStreak = 0; if (collectEnabled) switchArmed = true;
+    collected = count || 0; lastPreview = ''; lastTime = ''; docNames = []; docEntries = []; docCopiedIdx = -1; docSelected = {}; docRawHash = ''; if (typeof renderDocList === 'function') renderDocList();
+    updateStatus();
+  }
+  function pingDone(resp) {
+      var m = /^ok:(\d+):(\d+)(?::([01]))?/.exec(String(resp || ''));
+      if (m) {
+        connected = true;
+        var epoch = parseInt(m[2], 10);
+        var serverCount = parseInt(m[1], 10);
+        var prevCollected = collected;
+        if (resetEpoch === null) { resetEpoch = epoch; collected = serverCount; }
+        else if (epoch !== resetEpoch) { applyReset(epoch, serverCount); }
+        else collected = serverCount;
+        // 外部清空txt后助手计数归零：弹窗列表立刻同步清空，不等刷新、不回滚
+        if (collected === 0 && docNames.length > 0 && docDeleting === 0) {
+          docNames = []; docEntries = []; docSelected = {}; docCopiedIdx = -1; docRawHash = '';
+          docExpectedCount = 0; docMismatchRetries = 0;
+          if (typeof renderDocList === 'function') renderDocList();
+        }
+        if (m[3] !== undefined) {
+          var serverOn = m[3] === '1';
+          if (serverOn && !collectEnabled) setCollectEnabled(true, false);
+          else if (!serverOn && collectEnabled) setCollectEnabled(false, false);
+        }
+        updateStatus();
+        if (typeof fetchDocNames === 'function' && (collected !== prevCollected || docNames.length !== collected) && Date.now() - docLastFetchAt > 1500) fetchDocNames(true);
+      } else if (/ok/.test(String(resp || ''))) { connected = true; updateStatus(); }
+      else { connected = false; updateStatus(); }
+  }
+  function ping() {
+    if (typeof GM_xmlhttpRequest === 'function') {
+      GM_xmlhttpRequest({ method: 'GET', url: PING, timeout: 3000,
+        onload: function (r) { pingDone(r.responseText); },
+        onerror: function () { pingDone(''); }, ontimeout: function () { pingDone(''); } });
+    } else {
+      fetch(PING).then(function (r) { return r.text(); })
+        .then(pingDone).catch(function () { pingDone(''); });
+    }
+  }
+  box.addEventListener('click', function (e) {
+    if (!e.target || dragMoved) return;
+    if (e.target.id === 'collectToggleBtn') setCollectEnabled(!collectEnabled, true);
+    else if (e.target.id === 'promptRestartBtn') promptRestart();
+    else if (e.target.id === 'answerRestartBtn') answerRestart();
+    else if (e.target.id === 'repeatCopyBtn') repeatLastCopy();
+    else if (e.target.id === 'pickCollapseBtn' || e.target.id === 'pickMini') { boxCollapsed = !boxCollapsed; applyCollapsed(true); }
+  });
+
+  // ===== 回答文档简易窗：直接读回答文档.txt，只显示提取的替换词；单击多选可批量删除，双击复制全文，可直接打开txt =====
+  var docBox = document.createElement('div');
+  docBox.style.cssText = 'position:fixed;left:14px;bottom:14px;z-index:2147483646;color:#fff;' +
+    'background:linear-gradient(145deg,rgba(24,54,32,.96),rgba(10,26,17,.94));backdrop-filter:blur(8px);' +
+    'border:2px solid #facc15;border-radius:16px;padding:10px 14px;font:13px/1.6 "Microsoft YaHei",sans-serif;' +
+    'box-shadow:0 10px 32px rgba(0,0,0,.42);width:230px;max-width:calc(100vw - 28px);pointer-events:auto;opacity:' + (boxOpacity / 100);
+  docBox.innerHTML =
+    '<div id="docHeader" style="display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:move;user-select:none">' +
+      '<div id="docTitle" style="color:#facc15;font-weight:800;font-size:14px;white-space:nowrap">📄 回答文档（0）</div>' +
+      '<button id="docCollapseBtn" style="padding:2px 10px;border:2px solid #facc15;border-radius:999px;background:transparent;color:#facc15;font-weight:800;cursor:pointer;white-space:nowrap"></button>' +
+    '</div>' +
+    '<div id="docBar" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">' +
+      '<button id="docOpenBtn" style="flex:1 1 45%;padding:3px 6px;border:2px solid #4ade80;border-radius:999px;background:transparent;color:#4ade80;font-weight:800;cursor:pointer">打开txt</button>' +
+      '<button id="docSelectAllBtn" style="flex:1 1 45%;padding:3px 6px;border:2px solid #facc15;border-radius:999px;background:transparent;color:#facc15;font-weight:800;cursor:pointer">全选</button>' +
+      '<button id="docDedupeBtn" style="flex:1 1 45%;padding:3px 6px;border:2px solid #38bdf8;border-radius:999px;background:transparent;color:#38bdf8;font-weight:800;cursor:pointer">查重</button>' +
+      '<button id="docDeleteBtn" style="flex:1 1 45%;padding:3px 6px;border:2px solid #f87171;border-radius:999px;background:transparent;color:#f87171;font-weight:800;cursor:pointer">删除选中</button>' +
+    '</div>' +
+    '<div id="docList" style="max-height:300px;overflow-y:auto;margin-top:6px"></div>' +
+    '<div id="docHint" style="color:#9ca3af;font-size:12px;margin-top:4px">只显示替换词（从回答文档.txt提取）；单击多选/取消，双击复制全文；点查重自动选中重复篇</div>';
+  function mountDocBox() { if (document.body && !docBox.parentNode) { document.body.appendChild(docBox); applyDocPos(); renderDocList(); } }
+  if (document.body) mountDocBox();
+  else document.addEventListener('DOMContentLoaded', mountDocBox);
+  function escHtml(t) {
+    return String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+  function applyDocPos() {
+    if (!docPos || typeof docPos.left !== 'number' || typeof docPos.top !== 'number') return;
+    var left = Math.max(0, Math.min(Math.max(0, window.innerWidth - 80), docPos.left));
+    var top = Math.max(0, Math.min(Math.max(0, window.innerHeight - 40), docPos.top));
+    docBox.style.left = left + 'px'; docBox.style.top = top + 'px';
+    docBox.style.right = 'auto'; docBox.style.bottom = 'auto';
+  }
+  function renderDocList() {
+    var title = docBox.querySelector('#docTitle'), list = docBox.querySelector('#docList');
+    var btn = docBox.querySelector('#docCollapseBtn'), hint = docBox.querySelector('#docHint');
+    if (!title || !list) return;
+    title.textContent = '📄 回答文档（' + docNames.length + '）';
+    if (btn) btn.textContent = docCollapsed ? '展开' : '收起';
+    list.style.display = docCollapsed ? 'none' : '';
+    var bar = docBox.querySelector('#docBar'); if (bar) bar.style.display = docCollapsed ? 'none' : 'flex';
+    if (hint) hint.style.display = docCollapsed ? 'none' : '';
+    docBox.style.width = docCollapsed ? 'auto' : '230px';
+    var delBtn = docBox.querySelector('#docDeleteBtn');
+    var selCount = Object.keys(docSelected).length;
+    if (delBtn) delBtn.textContent = selCount ? '删除选中(' + selCount + ')' : '删除选中';
+    var allBtn = docBox.querySelector('#docSelectAllBtn');
+    if (allBtn) allBtn.textContent = (docNames.length && selCount >= docNames.length) ? '取消全选' : '全选';
+    if (!docNames.length) {
+      list.innerHTML = '<div style="color:#9ca3af">还没有拾取到回答</div>';
+      return;
+    }
+    list.innerHTML = docNames.map(function (name, i) {
+      var copied = i === docCopiedIdx;
+      var selected = !!docSelected[i];
+      return '<div class="docItem" data-idx="' + i + '" style="cursor:pointer;user-select:none;padding:3px 8px;border-radius:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;' +
+        (copied ? 'background:#4ade80;color:#122216;font-weight:800' : (selected ? 'background:#facc15;color:#122216;font-weight:800' : 'color:#e5e7eb')) + '">' +
+        (selected ? '☑ ' : '☐ ') + (i + 1) + '. ' + escHtml(name) + (copied ? ' ✓已复制' : '') + '</div>';
+    }).join('');
+  }
+  function copyFullText(text, idx) {
+    function ok() {
+      docCopiedIdx = idx; renderDocList();
+      setTimeout(function () { if (docCopiedIdx === idx) { docCopiedIdx = -1; renderDocList(); } }, 2000);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(ok).catch(function () { fallbackCopy(text); ok(); });
+    } else { fallbackCopy(text); ok(); }
+  }
+  function fallbackCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text; ta.style.cssText = 'position:fixed;left:-9999px;top:0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch (e) {}
+    ta.remove();
+  }
+  function fetchAnswerText(idx) {
+    var url = ANSWER_TEXT + '?n=' + (idx + 1);
+    function done(resp) { if (resp) copyFullText(resp, idx); }
+    if (typeof GM_xmlhttpRequest === 'function') {
+      GM_xmlhttpRequest({ method: 'GET', url: url, timeout: 5000,
+        onload: function (r) { done(r.responseText); }, onerror: function () {}, ontimeout: function () {} });
+    } else {
+      fetch(url).then(function (r) { return r.text(); }).then(done).catch(function () {});
+    }
+  }
+  function extractDocName(text) {
+    var raw = String(text || '').trim();
+    if (/block_type|block_id/.test(raw) || raw.indexOf('[{') === 0 || raw.indexOf('{"') === 0) return 'JSON垃圾（可选中删除）';
+    var lines = String(text || '').split(/\r?\n/);
+    for (var i = 0; i < lines.length; i++) {
+      var s = lines[i].replace(/^#+/, '').replace(/\*/g, '').trim();
+      if (!s) continue;
+      s = s.split(/\s+@/)[0].split(/\s+-\s+/)[0].split('——')[0].trim();
+      if (s.length > 30) s = s.slice(0, 30);
+      if (s) return s;
+    }
+    return '未命名';
+  }
+  function fetchDocNames(force) {
+    if (docDeleting > 0) return;
+    // 直接读回答文档.txt 原文，窗口只显示从里面提取的替换词/楼盘名。
+    // 防回滚/防清空：请求带序号，只有最新一次响应能更新列表，旧响应（删除前发出的）直接丢弃；
+    // 失败/超时不清列表保留重试；成功但为空是外部清空，立刻同步清列表；URL 加时间戳防缓存旧列表。
+    var seq = ++docFetchSeq; docLastFetchAt = Date.now();
+    function retrySoon() {
+      if (docMismatchRetries >= 5) return;
+      docMismatchRetries++;
+      setTimeout(function () { fetchDocNames(true); }, 700);
+    }
+    function done(resp, ok) {
+      if (seq !== docFetchSeq) return;  // 已有更新的请求/刚删过，旧列表不许回滚
+      if (docDeleting > 0) return;
+      var raw = String(resp || '');
+      // 只有请求失败才保留旧列表；请求成功但txt为空 = 外部已清空，必须同步清空弹窗，
+      // 旧逻辑把空响应当失败保留列表，删光后列表过一会又回来、计数也不变。
+      if (!ok) { retrySoon(); return; }
+      var entries = raw.split(/^\s*===QUEUE===\s*$/m).map(function (x) { return x.trim(); })
+        .filter(function (x) { return !!x; });
+      if (!entries.length) {
+        docEntries = []; docNames = []; docSelected = {}; docCopiedIdx = -1;
+        docRawHash = hashText(raw); docExpectedCount = 0; docMismatchRetries = 0;
+        renderDocList(); ping();  // ping把已拾取计数同步为助手端的0
+        return;
+      }
+      // 删除后短时间内若响应还含刚删的篇目且数量比预期多，判定为旧列表，丢弃并重试
+      if (Date.now() < docDeleteGuardUntil && docExpectedCount >= 0 && entries.length > docExpectedCount &&
+          entries.some(function (x) { return docDeletedHashes[hashText(x)]; })) { retrySoon(); return; }
+      var h = hashText(raw);
+      if (!force && h === docRawHash) return;
+      docRawHash = h;
+      docEntries = entries;
+      docNames = entries.map(extractDocName);
+      Object.keys(docSelected).forEach(function (k) { if (+k >= docNames.length) delete docSelected[k]; });
+      renderDocList();
+      if (docNames.length === collected) docMismatchRetries = 0;
+      else retrySoon();  // 计数不一致强制刷新对齐（最多连试5次防死循环）
+      ping();  // 回答文档与已拾取计数互通：刷新文档后立刻对齐计数
+    }
+    var url = DOC_TXT + '?t=' + Date.now();
+    if (typeof GM_xmlhttpRequest === 'function') {
+      GM_xmlhttpRequest({ method: 'GET', url: url, timeout: 3000,
+        onload: function (r) { done(r.responseText, r.status >= 200 && r.status < 300); },
+        onerror: function () { done('', false); }, ontimeout: function () { done('', false); } });
+    } else {
+      fetch(url, { cache: 'no-store' }).then(function (r) { return r.text().then(function (t) { done(t, r.ok); }); })
+        .catch(function () { done('', false); });
+    }
+  }
+  function normalizeDocKey(text) {
+    return String(text || '').toLowerCase().replace(/[\s\u3000]+/g, '')
+      .replace(/[#*_`>\-—–·.,，。:：;；!！?？'"“”‘’()（）【】\[\]{}<>《》|/\\]/g, '');
+  }
+  function checkDuplicatesDoc() {
+    var seenNames = Object.create(null), seenBodies = Object.create(null), dupCount = 0;
+    docSelected = {};
+    docNames.forEach(function (name, i) {
+      var nameKey = normalizeDocKey(name);
+      var bodyKey = normalizeDocKey(docEntries[i] || '');
+      var dupName = nameKey && nameKey !== normalizeDocKey('未命名') &&
+        nameKey !== normalizeDocKey('JSON垃圾（可选中删除）') && seenNames[nameKey];
+      var dupBody = bodyKey && seenBodies[bodyKey];
+      if (dupName || dupBody) { docSelected[i] = true; dupCount++; }
+      if (nameKey && !seenNames[nameKey]) seenNames[nameKey] = true;
+      if (bodyKey && !seenBodies[bodyKey]) seenBodies[bodyKey] = true;
+    });
+    docCopiedIdx = -1;
+    renderDocList();
+    var hint = docBox.querySelector('#docHint');
+    if (hint) hint.textContent = dupCount ?
+      '查重完成：重复 ' + dupCount + ' 篇已自动选中，点删除选中即可删' :
+      '查重完成：没发现重复的替换词或正文';
+  }
+  function deleteSelectedDoc() {
+    var idxs = Object.keys(docSelected).map(Number).filter(function (i) { return i >= 0 && i < docNames.length; }).sort(function (a, b) { return b - a; });
+    if (!idxs.length) {
+      var hint = docBox.querySelector('#docHint');
+      if (hint) hint.textContent = '先单击选中一篇或多篇，再点删除选中';
+      return;
+    }
+    // 极速删除：不弹确认；先本地立刻移除刷新界面，再一次请求批量删，
+    // 助手只重写一次回答文档.txt，响应计数与已拾取同步。
+    var drop = {}; var bl = deletedBlacklist();
+    var dropTexts = idxs.map(function (i) { return docEntries[i] || ''; }).filter(Boolean);
+    idxs.forEach(function (i) { drop[i] = true; docDeletedHashes[hashText(docEntries[i] || '')] = true; bl[hashText(normalizeForDedupe(docEntries[i] || ''))] = true; });
+    try { localStorage.setItem('doubao-deleted-blacklist', JSON.stringify(bl)); } catch (e) {}
+    docFetchSeq++;  // 作废删除前发出的刷新请求，旧列表回来也不许回滚
+    docDeleteGuardUntil = Date.now() + 15000;
+    docMismatchRetries = 0;
+    docNames = docNames.filter(function (_, i) { return !drop[i]; });
+    docEntries = docEntries.filter(function (_, i) { return !drop[i]; });
+    docSelected = {}; docCopiedIdx = -1; docRawHash = '';
+    docExpectedCount = docNames.length;
+    renderDocList();
+    docDeleting++;
+    // 按内容定位删除（不靠序号，列表变了也不会删错/删不掉），失败自动重试一次
+    var payload = dropTexts.join('\n===QUEUE===\n');
+    var tried = 0;
+    function done(resp) {
+      var m = /^deleted:(\d+)/.exec(String(resp || ''));
+      if (!m && tried < 2) { tried++; setTimeout(sendDelete, 600); return; }
+      docDeleting = 0;
+      if (m) { collected = parseInt(m[1], 10); docExpectedCount = collected; updateStatus(); }
+      fetchDocNames(true); ping();
+    }
+    function sendDelete() {
+      if (typeof GM_xmlhttpRequest === 'function') {
+        GM_xmlhttpRequest({ method: 'POST', url: DOC_DELETE_TEXTS, data: payload,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' }, timeout: 10000,
+          onload: function (r) { done(r.responseText); },
+          onerror: function () { done(''); }, ontimeout: function () { done(''); } });
+      } else {
+        fetch(DOC_DELETE_TEXTS, { method: 'POST', body: payload }).then(function (r) { return r.text(); })
+          .then(done).catch(function () { done(''); });
+      }
+    }
+    sendDelete();
+  }
+  function openDocTxt() {
+    function fallback() { window.open(DOC_TXT, '_blank'); }
+    if (typeof GM_xmlhttpRequest === 'function') {
+      GM_xmlhttpRequest({ method: 'GET', url: DOC_OPEN, timeout: 3000,
+        onload: function (r) { if (!/ok/.test(r.responseText || '')) fallback(); },
+        onerror: fallback, ontimeout: fallback });
+    } else {
+      fetch(DOC_OPEN).then(function (r) { return r.text(); })
+        .then(function (s) { if (!/ok/.test(s)) fallback(); }).catch(fallback);
+    }
+  }
+  docBox.addEventListener('mousedown', function (e) {
+    var t = e.target;
+    if (!t || t.id === 'docCollapseBtn' || t.id === 'docOpenBtn' || t.id === 'docDeleteBtn' || t.id === 'docSelectAllBtn' || t.id === 'docDedupeBtn' || (t.className === 'docItem')) return;
+    var header = docBox.querySelector('#docHeader');
+    if (!(header && header.contains(t))) return;
+    var rect = docBox.getBoundingClientRect();
+    docDrag = { dx: e.clientX - rect.left, dy: e.clientY - rect.top, sx: e.clientX, sy: e.clientY };
+    docDragMoved = false;
+    e.preventDefault();
+  });
+  document.addEventListener('mousemove', function (e) {
+    if (!docDrag) return;
+    if (Math.abs(e.clientX - docDrag.sx) + Math.abs(e.clientY - docDrag.sy) > 4) docDragMoved = true;
+    if (!docDragMoved) return;
+    docPos = {
+      left: Math.max(0, Math.min(window.innerWidth - 80, e.clientX - docDrag.dx)),
+      top: Math.max(0, Math.min(window.innerHeight - 40, e.clientY - docDrag.dy))
+    };
+    applyDocPos();
+  });
+  document.addEventListener('mouseup', function () {
+    if (!docDrag) return;
+    docDrag = null;
+    if (docDragMoved) { try { localStorage.setItem('doubao-doc-pos', JSON.stringify(docPos)); } catch (e) {} }
+    setTimeout(function () { docDragMoved = false; }, 0);
+  });
+  docBox.addEventListener('click', function (e) {
+    if (!e.target || docDragMoved) return;
+    if (e.target.id === 'docOpenBtn') {
+      openDocTxt();
+    } else if (e.target.id === 'docSelectAllBtn') {
+      if (docNames.length && Object.keys(docSelected).length >= docNames.length) docSelected = {};
+      else { docSelected = {}; docNames.forEach(function (_, i) { docSelected[i] = true; }); }
+      renderDocList();
+    } else if (e.target.id === 'docDedupeBtn') {
+      checkDuplicatesDoc();
+    } else if (e.target.id === 'docDeleteBtn') {
+      deleteSelectedDoc();
+    } else if (e.target.id === 'docCollapseBtn') {
+      docCollapsed = !docCollapsed;
+      try { localStorage.setItem('doubao-doc-collapsed', docCollapsed ? '1' : '0'); } catch (err) {}
+      renderDocList();
+    } else if (e.target.className === 'docItem') {
+      var sidx = parseInt(e.target.getAttribute('data-idx'), 10) || 0;
+      if (docSelected[sidx]) delete docSelected[sidx]; else docSelected[sidx] = true;
+      renderDocList();
+    }
+  });
+  docBox.addEventListener('dblclick', function (e) {
+    if (!e.target || docDragMoved || e.target.className !== 'docItem') return;
+    var idx = parseInt(e.target.getAttribute('data-idx'), 10) || 0;
+    docSelected[idx] = true;
+    renderDocList();
+    fetchAnswerText(idx);
+  });
+  updateStatus(); ping(); fetchDocNames();
+  setTimeout(scanCopyButtons, 400);
+  setInterval(scanCopyButtons, SCAN_MS);
+  setInterval(ping, 2000);
+  setInterval(fetchDocNames, 2000);
+})();

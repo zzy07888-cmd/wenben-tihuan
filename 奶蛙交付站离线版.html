@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🐸 奶蛙交付站离线版</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+    background: #f4f7e8;
+    color: #23402a;
+    min-height: 100vh;
+    padding: 32px 16px 48px;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; }
+  header { text-align: center; margin-bottom: 22px; }
+  header .frog { font-size: 56px; line-height: 1.1; }
+  header h1 { font-size: 34px; letter-spacing: 2px; margin: 6px 0 8px; }
+  header p { color: #5b7263; font-size: 15px; line-height: 1.7; }
+  .slogan {
+    margin: 18px auto 0; max-width: 560px;
+    background: #fff7c2; border: 2px dashed #d9b800; border-radius: 14px;
+    padding: 12px 16px; text-align: center;
+    font-size: 20px; font-weight: 700; letter-spacing: 2px; line-height: 1.6;
+  }
+  .toolbar {
+    display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+    justify-content: center; margin: 18px 0 6px;
+  }
+  .toolbar .ver { color: #5b7263; font-size: 13px; }
+  button {
+    font-family: inherit; cursor: pointer;
+    background: #fff; color: #23402a; font-weight: 700; font-size: 14px;
+    border: 2px solid #b9d29a; border-radius: 999px; padding: 8px 18px;
+  }
+  button:hover { background: #eef5dd; }
+  button:active { transform: scale(.97); }
+  button.primary {
+    background: #f7d117; color: #333d00; border-color: #d9b800;
+  }
+  button.primary:hover { background: #ffe14d; }
+  .ota-bar {
+    display: none;
+    background: #fff7c2; border: 2px solid #d9b800; border-radius: 14px;
+    padding: 14px 18px; margin: 14px 0 18px;
+    font-size: 14px; line-height: 1.8; color: #4a3a00;
+  }
+  .ota-bar.show { display: block; }
+  .ota-bar .actions { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 10px; }
+  .card {
+    background: #fff; border: 1px solid #dbe5c8; border-radius: 16px;
+    padding: 22px 24px; margin-bottom: 16px;
+    box-shadow: 0 2px 10px rgba(60, 90, 40, .06);
+    display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px;
+  }
+  .card .info { flex: 1 1 320px; min-width: 0; }
+  .card h2 { font-size: 21px; margin-bottom: 6px; }
+  .badge {
+    display: inline-block; vertical-align: 2px; margin-left: 8px;
+    background: #2e7d32; color: #fff; font-size: 12px; font-weight: 700;
+    border-radius: 999px; padding: 2px 10px; letter-spacing: 1px;
+  }
+  .badge.latest { background: #f2c200; color: #4a3a00; }
+  .card .desc { color: #5b7263; font-size: 14px; line-height: 1.7; }
+  .card .meta { color: #8aa08f; font-size: 13px; margin-top: 6px; word-break: break-all; }
+  .dl {
+    flex: 0 0 auto; display: inline-block; text-decoration: none;
+    background: #f7d117; color: #333d00; font-weight: 700; font-size: 17px;
+    border: 2px solid #d9b800; border-radius: 12px; padding: 14px 28px;
+    transition: transform .08s ease, background .15s ease;
+  }
+  .dl:hover { background: #ffe14d; }
+  .dl:active { transform: scale(.97); }
+  .note {
+    background: #eef5dd; border-radius: 14px; padding: 16px 20px;
+    font-size: 14px; line-height: 1.9; color: #41594a; margin-top: 8px;
+  }
+  .note b { color: #23402a; }
+  footer { text-align: center; color: #8aa08f; font-size: 13px; margin-top: 28px; line-height: 1.8; }
+  @media (max-width: 560px) {
+    header h1 { font-size: 27px; }
+    .dl { width: 100%; text-align: center; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="frog">🐸</div>
+    <h1>奶蛙交付站离线版</h1>
+    <p>放桌面双击打开，断网也能看；联网时自动检查新版<br>下载按钮指向同目录文件，把 bat / txt 和这个页面放一起</p>
+    <div class="slogan">熊总出品 必属精品<br>熊总出品 句句走心</div>
+    <div class="toolbar">
+      <span class="ver" id="verText"></span>
+      <button id="otaCheckBtn" type="button" title="查看是否有新版">🔔 检查更新</button>
+    </div>
+  </header>
+
+  <div class="ota-bar" id="otaBar" role="status"></div>
+
+  <section class="card">
+    <div class="info">
+      <h2>奶蛙助手 v66<span class="badge latest">最新</span></h2>
+      <p class="desc">桌面助手：后键粘提示词、前键粘回答，粘回答不覆盖手动复制，带停止/恢复回答粘贴开关和三剪贴板切换。下载后放桌面双击打开。</p>
+      <p class="meta">assistant-v66.bat · 226,860 字节 · 2026-12-22</p>
+    </div>
+    <a class="dl" href="assistant-v66.bat" download="assistant-v66.bat">⬇ 下载 bat</a>
+  </section>
+
+  <section class="card">
+    <div class="info">
+      <h2>自动拾取脚本 3.5.7<span class="badge">豆包</span></h2>
+      <p class="desc">豆包网页版油猴脚本：生成完自动点复制入库，红点对话开关点开后逐个切换复制。下载后打开 txt，全选复制粘到油猴新建脚本里保存。</p>
+      <p class="meta">自动拾取脚本.txt · 71,978 字节 · 2026-12-22</p>
+    </div>
+    <a class="dl" href="自动拾取脚本.txt" download="自动拾取脚本.txt">⬇ 下载脚本</a>
+  </section>
+
+  <section class="card">
+    <div class="info">
+      <h2>网易填文脚本 1.9.0<span class="badge">网易号</span></h2>
+      <p class="desc">网易号发文页油猴脚本：从回答文档取下一篇，第一行填标题、其余填正文，空发文页自动填，带存档点。下载后打开 txt，全选复制粘到油猴新建脚本里保存。</p>
+      <p class="meta">网易填文脚本.txt · 25,180 字节 · 2026-12-22</p>
+    </div>
+    <a class="dl" href="网易填文脚本.txt" download="网易填文脚本.txt">⬇ 下载脚本</a>
+  </section>
+
+  <div class="note">
+    <b>怎么用：</b><br>
+    1. 这个页面放桌面，bat 和两个 txt 也放桌面（或同一文件夹），双击打开点下载。<br>
+    2. bat 下载后双击打开奶蛙助手胶囊；两个 txt 打开后全选复制，粘到 Tampermonkey 新建脚本里保存，再刷新豆包 / 网易发文页。<br>
+    3. 有新版时顶部会提示，点「立即升级」下载新版页面，替换桌面旧页面即可；断网不影响使用。
+  </div>
+
+  <footer>🐸 奶蛙交付站离线版 · 更新于 2026-12-22</footer>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  // OTA：仿「文本替换新版」机制。清单为占位地址，部署时把 delivery-version.json
+  // 和新版页面一起传到同一 GitHub Pages 仓库即可。
+  // 清单格式：{"version":"delivery-20261222-2","date":"2026-12-22","notes":"说明","downloadUrl":"https://.../奶蛙交付站离线版.html"}
+  var CURRENT_VERSION = 'delivery-20261222-1';
+  var OTA_MANIFEST_URL = 'https://zzy07888-cmd.github.io/wenben-tihuan/delivery-version.json';
+  var DISMISS_KEY = 'naiwa-delivery-ota-dismissed';
+
+  var bar = document.getElementById('otaBar');
+  var pending = null;
+
+  document.getElementById('verText').textContent = '当前版本 ' + CURRENT_VERSION;
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  // 版本号比较：逐段比数字，delivery-20261222-2 > delivery-20261222-1
+  function isNewer(a, b) {
+    var pa = String(a).match(/\d+/g) || [];
+    var pb = String(b).match(/\d+/g) || [];
+    for (var i = 0; i < Math.max(pa.length, pb.length); i++) {
+      var na = parseInt(pa[i] || '0', 10);
+      var nb = parseInt(pb[i] || '0', 10);
+      if (na !== nb) return na > nb;
+    }
+    return false;
+  }
+
+  function show(html, withActions) {
+    bar.innerHTML = html + (withActions
+      ? '<div class="actions">' +
+          '<button type="button" class="primary" id="otaUpgradeBtn">⬇ 立即升级</button>' +
+          '<button type="button" id="otaDismissBtn">稍后再说</button>' +
+        '</div>'
+      : '');
+    bar.classList.add('show');
+    if (withActions) {
+      document.getElementById('otaUpgradeBtn').addEventListener('click', upgrade);
+      document.getElementById('otaDismissBtn').addEventListener('click', function () {
+        try { if (pending) localStorage.setItem(DISMISS_KEY, pending.version); } catch (e) {}
+        bar.classList.remove('show');
+      });
+    }
+  }
+
+  function check(manual) {
+    if (manual) show('🐸 正在检查更新…（当前版本 ' + esc(CURRENT_VERSION) + '）', false);
+    fetch(OTA_MANIFEST_URL + '?t=' + Date.now(), { cache: 'no-store' })
+      .then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      })
+      .then(function (m) {
+        if (m && m.version && isNewer(m.version, CURRENT_VERSION)) {
+          var dismissed = null;
+          try { dismissed = localStorage.getItem(DISMISS_KEY); } catch (e) {}
+          if (!manual && dismissed === m.version) return; // 这一版已点过稍后，自动检查不再弹
+          pending = m;
+          show('🐸 <b>有新版啦！</b>新版本 <b>' + esc(m.version) + '</b>' +
+            (m.date ? '（' + esc(m.date) + '）' : '') +
+            '，当前 ' + esc(CURRENT_VERSION) + '。' +
+            (m.notes ? '更新说明：' + esc(m.notes) : '') +
+            ' 点「立即升级」下载新版页面，替换桌面旧页面即可。', true);
+        } else {
+          pending = null;
+          if (manual) show('🐸 已是最新版（当前 ' + esc(CURRENT_VERSION) + '）。', false);
+        }
+      })
+      .catch(function () {
+        // 自动检查失败静默，不影响离线使用
+        if (manual) show('🐸 检查更新没连上（可能没联网）。当前版本 ' + esc(CURRENT_VERSION) + '，离线使用不受影响。', false);
+      });
+  }
+
+  function upgrade() {
+    if (!pending || !pending.downloadUrl) return;
+    var dl;
+    try { dl = new URL(pending.downloadUrl, OTA_MANIFEST_URL).href; }
+    catch (e) { dl = pending.downloadUrl; }
+    show('🐸 正在下载新版…', false);
+    fetch(dl + (dl.indexOf('?') >= 0 ? '&' : '?') + 't=' + Date.now(), { cache: 'no-store' })
+      .then(function (r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.text();
+      })
+      .then(function (html) {
+        if (!html || html.indexOf('奶蛙交付站') < 0) throw new Error('bad file');
+        var blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+        // 优先让用户选位置直接覆盖桌面旧页面，不支持就走普通下载手动替换
+        if (window.showSaveFilePicker) {
+          return window.showSaveFilePicker({
+            suggestedName: '奶蛙交付站离线版.html',
+            types: [{ description: 'HTML 页面', accept: { 'text/html': ['.html'] } }]
+          }).then(function (handle) {
+            return handle.createWritable().then(function (w) {
+              return w.write(blob).then(function () { return w.close(); });
+            });
+          }).then(function () {
+            show('🐸 <b>升级完成！</b>关掉这个页面，双击桌面新版打开即可。', false);
+          }).catch(function (err) {
+            if (err && err.name === 'AbortError') {
+              show('🐸 已取消升级，还在用当前版本 ' + esc(CURRENT_VERSION) + '。', false);
+              return;
+            }
+            downloadBlob(blob);
+          });
+        }
+        downloadBlob(blob);
+      })
+      .catch(function () {
+        show('🐸 新版下载没成功（可能没联网）。当前版本 ' + esc(CURRENT_VERSION) + ' 还能照常离线用，联网后再点检查更新。', false);
+      });
+  }
+
+  function downloadBlob(blob) {
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = '奶蛙交付站离线版.html';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+    show('🐸 <b>新版已下载！</b>把下载到的页面替换桌面旧页面，再双击打开。', false);
+  }
+
+  document.getElementById('otaCheckBtn').addEventListener('click', function () { check(true); });
+  check(false); // 打开自动检查，失败静默
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,528 @@
+// ==UserScript==
+// @name         网易自动填标题正文
+// @namespace    naiwa
+// @version      1.9.0
+// @description  从奶蛙助手回答文档逐篇取，第一行填标题、其余填正文；点开始自动切换后填完自动切到下一个发文标签页逐个填，填完自动停；单独存档点可随时切回
+// @match        https://mp.163.com/*
+// @grant        GM_xmlhttpRequest
+// @grant        GM_openInTab
+// @connect      127.0.0.1
+// @run-at       document-idle
+// ==/UserScript==
+(function () {
+  'use strict';
+  var DOC = 'http://127.0.0.1:8765/answer-doc.txt';
+  var KEY_IDX = 'wangyi-fill-idx';
+  var KEY_AUTO = 'wangyi-fill-autofill'; // 默认开：空发文页自动填下一篇
+  var KEY_CHAIN = 'wangyi-fill-chain'; // 自动切换逐个填：跨标签页共享，填完一篇自动切下一个发文标签页
+  var KEY_OPEN_LOCK = 'wangyi-fill-open-lock'; // 防多个标签页同时开新标签
+  var KEY_SAVE = 'wangyi-fill-savepoint'; // 单独存档点：与当前进度分开存，随时切回
+
+  function getIdx() { return parseInt(localStorage.getItem(KEY_IDX) || '0', 10) || 0; }
+  function setIdx(v) { localStorage.setItem(KEY_IDX, String(v)); }
+  function isAuto() { return localStorage.getItem(KEY_AUTO) !== '0'; }
+  function setAuto(on) { localStorage.setItem(KEY_AUTO, on ? '1' : '0'); }
+  function isChain() { return localStorage.getItem(KEY_CHAIN) === '1'; }
+  function setChain(on) { localStorage.setItem(KEY_CHAIN, on ? '1' : '0'); }
+  function getSave() {
+    try {
+      var raw = localStorage.getItem(KEY_SAVE);
+      if (!raw) return null;
+      var o = JSON.parse(raw);
+      if (!o || typeof o.idx !== 'number' || o.idx < 0) return null;
+      return o;
+    } catch (e) { return null; }
+  }
+  function setSave(idx) { localStorage.setItem(KEY_SAVE, JSON.stringify({ idx: idx, at: Date.now() })); }
+
+  var box = document.createElement('div');
+  box.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:999999;background:#14532d;color:#fff;padding:12px;border-radius:12px;font:14px sans-serif;box-shadow:0 4px 20px #0006';
+  box.innerHTML = '<div style="font-weight:bold;margin-bottom:8px">🐸 网易填文</div>' +
+    '<button id="wy-next" style="color:#14532d;background:#facc15;border:0;padding:9px 14px;border-radius:8px;font-weight:bold;cursor:pointer">填下一篇</button> ' +
+    '<button id="wy-auto" style="color:#14532d;background:#fff;border:0;padding:8px 10px;border-radius:8px;cursor:pointer">自动填：开</button><br>' +
+    '<button id="wy-chain" style="color:#14532d;background:#4ade80;border:0;padding:9px 14px;border-radius:8px;font-weight:bold;cursor:pointer;margin-top:8px">开始自动切换逐个填</button> ' +
+    '<button id="wy-reset" style="color:#14532d;background:#fff;border:0;padding:8px 10px;border-radius:8px;cursor:pointer;margin-top:8px">重新来</button>' +
+    '<div style="margin-top:10px;padding-top:8px;border-top:1px solid #ffffff55">' +
+    '<div id="wy-save-info" style="margin-bottom:6px">存档点：无</div>' +
+    '<button id="wy-save" style="color:#14532d;background:#fde68a;border:0;padding:8px 10px;border-radius:8px;font-weight:bold;cursor:pointer">保存存档</button> ' +
+    '<button id="wy-load" style="color:#14532d;background:#fff;border:0;padding:8px 10px;border-radius:8px;cursor:pointer">回到存档</button></div>' +
+    '<div id="wy-msg" style="margin-top:8px;max-width:300px"></div>' +
+    '<div id="wy-diag" style="margin-top:6px;max-width:300px;max-height:160px;overflow:auto;font-size:11px;opacity:.9;white-space:pre-wrap;word-break:break-all"></div>';
+  document.body.appendChild(box);
+  var msg = box.querySelector('#wy-msg');
+  function say(t) { msg.textContent = t; }
+
+  function fetchDoc(cb) {
+    GM_xmlhttpRequest({
+      method: 'GET', url: DOC + '?t=' + Date.now(), timeout: 5000,
+      onload: function (r) {
+        if (r.status !== 200) { say('助手没连接，先启动奶蛙助手'); cb(null); return; }
+        var parts = r.responseText.split(/^\s*===QUEUE===\s*$/m).map(function (s) { return s.trim(); }).filter(Boolean);
+        cb(parts);
+      },
+      onerror: function () { say('助手没连接，先启动奶蛙助手'); cb(null); },
+      ontimeout: function () { say('助手没连接，先启动奶蛙助手'); cb(null); }
+    });
+  }
+
+  function allRoots(doc, out) {
+    out = out || [];
+    out.push(doc);
+    try {
+      doc.querySelectorAll('*').forEach(function (el) {
+        if (el.shadowRoot) allRoots(el.shadowRoot, out);
+      });
+    } catch (e) {}
+    return out;
+  }
+  function queryAllDeep(doc, sel) {
+    var res = [];
+    allRoots(doc).forEach(function (root) {
+      try { root.querySelectorAll(sel).forEach(function (el) { res.push(el); }); } catch (e) {}
+    });
+    return res;
+  }
+  function visibleSize(el) {
+    try {
+      var r = el.getBoundingClientRect();
+      var st = (el.ownerDocument.defaultView || window).getComputedStyle(el);
+      if (st.display === 'none' || st.visibility === 'hidden') return null;
+      return r;
+    } catch (e) { return null; }
+  }
+  function findTitle() {
+    var els = queryAllDeep(document, 'input,textarea,[contenteditable="true"],[contenteditable=""],[role="textbox"]');
+    var best = null, bestScore = -1;
+    els.forEach(function (el) {
+      var ph = (el.placeholder || el.getAttribute('data-placeholder') || el.getAttribute('aria-label') || '');
+      var cls = String(el.className || '');
+      var score = -1;
+      if (/标题/.test(ph)) score = 100;
+      else if (/title/i.test(cls) || /title/i.test(el.id || '')) score = 60;
+      if (score < 0) return;
+      var r = visibleSize(el);
+      if (!r || r.width < 100 || r.height < 10) return;
+      if (score > bestScore) { bestScore = score; best = el; }
+    });
+    return best;
+  }
+  function bodyCandidatesIn(doc, frameRect) {
+    var cands = [];
+    var sel = '[contenteditable],[role="textbox"],textarea,.ql-editor,.ProseMirror,.w-e-text,.tox-edit-area,[data-placeholder],[data-slate-editor],[data-slate-node="value"],.slate-editor,[class*="editor"],[class*="Editor"]';
+    queryAllDeep(doc, sel).forEach(function (el) {
+      if (el === findTitleCached) return;
+      var ph = (el.placeholder || el.getAttribute('data-placeholder') || el.getAttribute('aria-label') || '');
+      if (/标题/.test(ph)) return;
+      var r = visibleSize(el);
+      if (!r) return;
+      var w = frameRect ? Math.min(r.width, frameRect.width) : r.width;
+      var h = frameRect ? Math.min(r.height, frameRect.height) : r.height;
+      // 正文框可能还没撑开高度，放宽到 200x40，靠面积排序选最大
+      if (w < 150 || h < 20) return;
+      var score = w * h;
+      if (/正文|内容|请输入/.test(ph)) score += 500000;
+      if (/ql-editor|ProseMirror|w-e-text|editor|slate/i.test(String(el.className || ''))) score += 200000;
+      if (el.getAttribute('data-slate-editor') !== null) score += 400000;
+      if (el.isContentEditable || el.getAttribute('contenteditable') !== null) score += 100000;
+      cands.push({ el: el, area: score, doc: doc });
+    });
+    return cands;
+  }
+  var findTitleCached = null;
+  function findBody(titleEl) {
+    findTitleCached = titleEl || null;
+    // 网易正文实测: div.notranslate.public-DraftEditor-content ce=true
+    var draft = document.querySelector('.public-DraftEditor-content[contenteditable="true"], .public-DraftEditor-content');
+    if (draft && draft !== titleEl) {
+      var dr = visibleSize(draft);
+      if (dr && dr.width >= 150 && dr.height >= 15) return { el: draft, area: 9999999, doc: document };
+    }
+    var cands = bodyCandidatesIn(document, null);
+    // iframe（含嵌套）里的编辑器
+    function scanFrames(doc, depth) {
+      if (depth > 3) return;
+      queryAllDeep(doc, 'iframe').forEach(function (f) {
+        var r = visibleSize(f);
+        if (!r || r.width < 200 || r.height < 60) return;
+        try {
+          var d = f.contentDocument;
+          if (!d) return;
+          if (d.body && (d.body.isContentEditable || d.designMode === 'on')) {
+            cands.push({ el: d.body, area: r.width * r.height + 300000, doc: d });
+          }
+          bodyCandidatesIn(d, r).forEach(function (c) { cands.push(c); });
+          scanFrames(d, depth + 1);
+        } catch (e) {}
+      });
+    }
+    scanFrames(document, 0);
+    cands = cands.filter(function (c) { return c.el !== titleEl; });
+    cands.sort(function (a, b) { return b.area - a.area; });
+    return cands[0] || null;
+  }
+  function titleText(el) {
+    return (el.isContentEditable ? el.textContent : el.value || '').trim();
+  }
+  function setNative(el, val) {
+    var proto = el.tagName === 'TEXTAREA' ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    var desc = Object.getOwnPropertyDescriptor(proto, 'value');
+    if (desc && desc.set) desc.set.call(el, val); else el.value = val;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  function fillTitle(el, val) {
+    el.focus();
+    if (el.isContentEditable) {
+      document.execCommand('selectAll', false, null);
+      document.execCommand('insertText', false, val);
+    } else setNative(el, val);
+  }
+  function bodyLen(el){return (el.textContent||'').replace(/\s/g,'').length;}
+  function selectAllIn(el,doc){
+    el.focus();
+    var sel=doc.getSelection?doc.getSelection():window.getSelection();
+    var range=doc.createRange(); range.selectNodeContents(el);
+    sel.removeAllRanges(); sel.addRange(range);
+    return sel;
+  }
+  function clearBody(el,doc){
+    try{selectAllIn(el,doc); doc.execCommand('delete',false,null);}catch(e){}
+  }
+  function fillBody(found, text, cb) {
+    var el = found.el, doc = found.doc || document;
+    try { if (el.getAttribute && el.getAttribute('contenteditable') === '') el.setAttribute('contenteditable', 'true'); } catch (e) {}
+    if (el.tagName === 'TEXTAREA') { setNative(el, text); cb(true); return; }
+    var paras = text.split(/\n\s*\n|\n/).map(function (x) { return x.trim(); }).filter(Boolean);
+    var plain = paras.join('\n\n');
+    var need = Math.min(200, Math.max(20, Math.floor(plain.replace(/\s/g,'').length * 0.5)));
+    function ok(){ return bodyLen(el) >= need; }
+    function activate(){
+      try{el.click();}catch(e){}
+      el.focus();
+      var inner = el.querySelector('[data-block="true"],[data-offset-key],p,div');
+      if(inner){ try{inner.click();}catch(e){} }
+      el.focus();
+      selectAllIn(el,doc);
+    }
+    function tryPaste(){
+      activate();
+      try{
+        var dt=new DataTransfer();
+        dt.setData('text/plain',plain);
+        dt.setData('text/html',paras.map(function(x){return '<p>'+x.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</p>';}).join(''));
+        var target=el.querySelector('[data-block="true"]')||el;
+        target.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:dt}));
+      }catch(e){}
+    }
+    function tryBeforeInput(){
+      clearBody(el,doc); activate();
+      try{
+        var dt=new DataTransfer(); dt.setData('text/plain',plain);
+        var ev;
+        try{ev=new InputEvent('beforeinput',{bubbles:true,cancelable:true,inputType:'insertFromPaste',dataTransfer:dt});}
+        catch(e){ev=new Event('beforeinput',{bubbles:true,cancelable:true});}
+        try{Object.defineProperty(ev,'inputType',{value:'insertFromPaste'});}catch(e){}
+        try{Object.defineProperty(ev,'dataTransfer',{value:dt});}catch(e){}
+        (el.querySelector('[data-block="true"]')||el).dispatchEvent(ev);
+      }catch(e){}
+    }
+    function tryInsertText(){
+      clearBody(el,doc); activate();
+      // Draft.js:逐段 insertText,段间 insertParagraph;长段分块避免一次被截
+      paras.forEach(function(para,i){
+        if(i>0) doc.execCommand('insertParagraph',false,null);
+        for(var j=0;j<para.length;j+=800){
+          doc.execCommand('insertText',false,para.slice(j,j+800));
+        }
+      });
+      el.dispatchEvent(new Event('input',{bubbles:true}));
+    }
+    function tryInsertHTML(){
+      clearBody(el,doc); activate();
+      var html=paras.map(function(x){return '<p>'+x.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')+'</p>';}).join('');
+      if(!doc.execCommand('insertHTML',false,html)) doc.execCommand('insertText',false,plain);
+      el.dispatchEvent(new Event('input',{bubbles:true}));
+    }
+    var attempts=[tryPaste,tryBeforeInput,tryInsertText,tryInsertHTML];
+    var ai=0;
+    function step(){
+      if(ok()){cb(true);return;}
+      if(ai>=attempts.length){cb(ok());return;}
+      attempts[ai++]();
+      setTimeout(step,450);
+    }
+    step();
+  }
+
+
+  function describeEl(el) {
+    try {
+      var r = el.getBoundingClientRect();
+      return el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') +
+        (typeof el.className === 'string' && el.className ? '.' + el.className.split(/\s+/).slice(0,3).join('.') : '') +
+        ' [' + Math.round(r.width) + 'x' + Math.round(r.height) + ']' +
+        (el.getAttribute('contenteditable') !== null ? ' ce=' + el.getAttribute('contenteditable') : '') +
+        ((el.placeholder || el.getAttribute('data-placeholder')) ? ' ph=' + (el.placeholder || el.getAttribute('data-placeholder')) : '');
+    } catch (e) { return '?'; }
+  }
+  function showDiag() {
+    var lines = [];
+    var t = findTitle();
+    lines.push('标题框: ' + (t ? describeEl(t) : '无'));
+    var seen = [];
+    queryAllDeep(document, '[contenteditable],[role="textbox"],textarea,input,[data-placeholder],[data-slate-editor],iframe').forEach(function (el) {
+      if (box.contains(el)) return;
+      var r = visibleSize(el);
+      if (!r || r.width < 80 || r.height < 12) return;
+      seen.push(describeEl(el));
+    });
+    lines.push('候选(' + seen.length + '):');
+    seen.slice(0, 12).forEach(function (x) { lines.push('· ' + x); });
+    var d = box.querySelector('#wy-diag');
+    if (d) d.textContent = lines.join('\n');
+    return lines.join('\n');
+  }
+  // 正文区可能是没激活的占位层，点一下再找
+  function clickBodyPlaceholder() {
+    var best = null, bestArea = 0;
+    queryAllDeep(document, 'div,p,span').forEach(function (el) {
+      if (box.contains(el)) return;
+      var txt = (el.textContent || '').trim();
+      if (!/^(请输入正文|请输入内容|正文|点击输入正文)/.test(txt) || txt.length > 30) return;
+      var r = visibleSize(el);
+      if (!r || r.width < 150) return;
+      var area = r.width * r.height;
+      if (area > bestArea) { bestArea = area; best = el; }
+    });
+    if (best) { try { best.click(); best.focus && best.focus(); } catch (e) {} return true; }
+    return false;
+  }
+
+  // 等编辑器加载出来再填（手动打开的标签页刚加载时标题/正文框可能还没出现）
+  function waitEditor(cb, tries) {
+    tries = tries || 0;
+    var t = findTitle(), b = findBody(t);
+    if (t && b) { cb(t, b); return; }
+    if (tries === 10) clickBodyPlaceholder();
+    if (tries >= 100) { showDiag(); cb(t, b); return; }
+    setTimeout(function () { waitEditor(cb, tries + 1); }, 300);
+  }
+
+  var filling = false;
+  // 填当前页下一篇。done(ok, filledIdx, total)；自动切换由 continueChain 接力开下一个标签页
+  function fillNext(done) {
+    done = done || function () {};
+    if (filling) { say('正在填，稍等'); return; }
+    filling = true;
+    waitEditor(function (t, b) {
+      if (!t || !b) {
+        filling = false;
+        say(!t ? '没找到标题框' : '没找到正文框');
+        done(false); return;
+      }
+      if (titleText(t)) {
+        filling = false;
+        say('本页已有标题，没覆盖。下一篇：第 ' + (getIdx() + 1) + ' 篇');
+        done(false); return;
+      }
+      fetchDoc(function (parts) {
+        if (!parts) { filling = false; done(false); return; }
+        if (!parts.length) { filling = false; say('回答文档是空的'); done(false); return; }
+        var idx = getIdx();
+        if (idx >= parts.length) {
+          filling = false;
+          say('全部填完了，共 ' + parts.length + ' 篇，点重新来');
+          done(false, idx, parts.length); return;
+        }
+        // 先占位推进，多个标签页同时填也不会填同一篇
+        setIdx(idx + 1);
+        var lines = parts[idx].split(/\r?\n/);
+        var title = (lines.shift() || '').trim().slice(0, 64);
+        while (lines.length && !lines[0].trim()) lines.shift();
+        var body = lines.join('\n').trim();
+        fillBody(b, body, function(okBody){
+          fillTitle(t, title);
+          setTimeout(function(){
+            var bodyStill = (b.el.textContent||'').replace(/\s/g,'').length >= 20;
+            function finish(ok){
+              if (!ok || !titleText(t)) {
+                if (getIdx() === idx + 1) setIdx(idx);
+                filling = false; showDiag();
+                say('正文没被编辑器接受，已退回第 ' + (idx + 1) + ' 篇，截图发我');
+                done(false); return;
+              }
+              filling = false;
+              say('已填第 ' + (idx + 1) + '/' + parts.length + ' 篇：' + title.slice(0, 20) +
+                (isChain() && idx + 1 < parts.length ? '。马上自动切下一个标签页填下一篇' : ''));
+              done(true, idx, parts.length);
+            }
+            if(okBody && bodyStill) finish(true);
+            else if(okBody && !bodyStill) fillBody(b, body, finish); // 填标题后正文被刷掉则重填正文
+            else finish(false);
+          }, 350);
+        });
+      });
+    });
+  }
+
+  // 自动切换逐个填：油猴脚本不能聚焦已打开的其它标签页，
+  // 所以填完一篇就开一个新的空发文标签页并切过去（GM_openInTab active），
+  // 新标签页靠自动填接力填下一篇，一篇一个标签页，直到回答文档填完自动停。
+  function publishUrl() {
+    return location.origin + location.pathname + '#/article-publish';
+  }
+  function openNextTab() {
+    var now = Date.now();
+    var last = parseInt(localStorage.getItem(KEY_OPEN_LOCK) || '0', 10) || 0;
+    if (now - last < 3000) return; // 3 秒内只开一个，防多标签同时接力
+    localStorage.setItem(KEY_OPEN_LOCK, String(now));
+    var url = publishUrl();
+    say('自动切下一个标签页，填第 ' + (getIdx() + 1) + ' 篇…');
+    try {
+      if (typeof GM_openInTab === 'function') {
+        GM_openInTab(url, { active: true, insert: true, setParent: true });
+        return;
+      }
+    } catch (e) {}
+    var w = window.open(url, '_blank');
+    if (!w) {
+      setChain(false); refreshChainBtn();
+      say('浏览器拦了新标签页，允许 mp.163.com 弹窗后再点开始自动切换');
+    }
+  }
+  // 一篇填完后接力：还有下一篇就等编辑器存一下草稿再切下一个标签页
+  function continueChain(idx, total) {
+    if (!isChain()) return;
+    if (idx + 1 >= total) {
+      setChain(false); refreshChainBtn();
+      say('全部填完了，共 ' + total + ' 篇，自动切换已停。逐个标签页检查发布');
+      return;
+    }
+    setTimeout(function () { if (isChain()) openNextTab(); }, 2000);
+  }
+  function stopChain(why) {
+    if (!isChain()) return;
+    setChain(false); refreshChainBtn();
+    if (why) say(why);
+  }
+
+  // 空发文页自动填：持续盯着当前标签页，不用点填下一篇。
+  // 覆盖三种情况：新打开的标签页、早就打开切过来的空标签页、发完后编辑器变空。
+  var emptySince = 0;      // 标题+正文都空的起始时间，稳定一小会儿才填，避开页面加载/跳转中间态
+  var nextAutoAt = 0;      // 自动填失败后的冷却，避免反复重试同一篇
+  function isPublishPage() {
+    return /article-publish|publish/.test(location.hash || '') || /article-publish|publish/.test(location.pathname || '');
+  }
+  function bodyIsEmpty(b) {
+    if (!b || !b.el) return false;
+    var txt = (b.el.tagName === 'TEXTAREA' ? (b.el.value || '') : (b.el.textContent || ''));
+    return txt.replace(/[\s\u200b\ufeff]/g, '').length < 20;
+  }
+  function checkAuto() {
+    if (!isAuto() || filling) return;
+    if (document.hidden) { emptySince = 0; return; } // 后台标签页先不填，切过来再填，不抢篇
+    if (!isPublishPage()) { emptySince = 0; return; }
+    if (Date.now() < nextAutoAt) return;
+    var t = findTitle();
+    if (!t) { emptySince = 0; return; }
+    if (titleText(t)) { emptySince = 0; return; } // 已有标题不覆盖
+    var b = findBody(t);
+    if (!b || !bodyIsEmpty(b)) { emptySince = 0; return; }
+    if (!emptySince) { emptySince = Date.now(); return; }
+    if (Date.now() - emptySince < 600) return;
+    emptySince = 0;
+    say('空发文页，自动填第 ' + (getIdx() + 1) + ' 篇…');
+    fillNext(function (ok, idx, total) {
+      if (ok) { continueChain(idx, total); return; }
+      nextAutoAt = Date.now() + 20000; // 失败先停 20 秒，不死循环；手动点填下一篇不受影响
+      if (total && idx >= total) stopChain('全部填完了，共 ' + total + ' 篇，自动切换已停');
+      else stopChain('这一篇没填上，自动切换已停，处理好再点开始自动切换');
+    });
+  }
+
+  var autoBtn = box.querySelector('#wy-auto');
+  var chainBtn = box.querySelector('#wy-chain');
+  function refreshAutoBtn() { autoBtn.textContent = '自动填：' + (isAuto() ? '开' : '关'); }
+  function refreshChainBtn() {
+    chainBtn.textContent = isChain() ? '停止自动切换' : '开始自动切换逐个填';
+    chainBtn.style.background = isChain() ? '#f87171' : '#4ade80';
+  }
+  var saveInfo = box.querySelector('#wy-save-info');
+  function refreshSaveInfo() {
+    var sv = getSave();
+    if (!sv) { saveInfo.textContent = '存档点：无'; return; }
+    var d = new Date(sv.at || 0);
+    var pad = function (n) { return (n < 10 ? '0' : '') + n; };
+    saveInfo.textContent = '存档点：第 ' + (sv.idx + 1) + ' 篇（' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + '）';
+  }
+  box.querySelector('#wy-save').onclick = function () {
+    setSave(getIdx());
+    refreshSaveInfo();
+    say('已存档：下一篇第 ' + (getIdx() + 1) + ' 篇，随时点回到存档切回来');
+  };
+  box.querySelector('#wy-load').onclick = function () {
+    var sv = getSave();
+    if (!sv) { say('还没有存档点，先点保存存档'); return; }
+    stopChain();
+    setIdx(sv.idx);
+    emptySince = 0; nextAutoAt = 0;
+    refreshChainBtn(); refreshSaveInfo();
+    say('已回到存档点：下一篇第 ' + (sv.idx + 1) + ' 篇，自动切换已停');
+    checkAuto();
+  };
+  autoBtn.onclick = function () {
+    setAuto(!isAuto());
+    if (!isAuto()) stopChain();
+    refreshAutoBtn(); refreshChainBtn();
+    emptySince = 0; nextAutoAt = 0;
+    say(isAuto() ? '自动填已开，空发文页自动填下一篇' : '自动填已关，自动切换也停了，点填下一篇手动填');
+    if (isAuto()) checkAuto();
+  };
+  chainBtn.onclick = function () {
+    if (isChain()) {
+      stopChain('自动切换已停，当前这篇填完不会再切下一个标签页');
+      return;
+    }
+    setAuto(true); refreshAutoBtn();
+    setChain(true); refreshChainBtn();
+    emptySince = 0; nextAutoAt = 0;
+    var t = isPublishPage() ? findTitle() : null;
+    if (t && !titleText(t)) {
+      say('自动切换已开，先填当前页第 ' + (getIdx() + 1) + ' 篇，填完自动切下一个标签页');
+      checkAuto();
+    } else {
+      // 当前页已填好（或不在发文页）：确认还有下一篇就直接切到新发文标签页接力
+      fetchDoc(function (parts) {
+        if (!parts || !parts.length) { stopChain(); return; }
+        if (getIdx() >= parts.length) {
+          stopChain('全部填完了，共 ' + parts.length + ' 篇，点重新来');
+          return;
+        }
+        openNextTab();
+      });
+    }
+  };
+  box.querySelector('#wy-next').onclick = function () {
+    fillNext(function (ok, idx, total) { if (ok) continueChain(idx, total); });
+  };
+  box.querySelector('#wy-reset').onclick = function () {
+    stopChain();
+    setIdx(0);
+    emptySince = 0; nextAutoAt = 0;
+    refreshChainBtn();
+    say('已回到第 1 篇，自动切换已停');
+    checkAuto();
+  };
+  box.ondblclick = function () { showDiag(); say('诊断信息在下面，截图发我'); };
+  refreshAutoBtn(); refreshChainBtn(); refreshSaveInfo();
+  say(isChain()
+    ? '自动切换逐个填进行中，下一篇：第 ' + (getIdx() + 1) + ' 篇'
+    : (isAuto() ? '自动填已开，空发文页自动填第 ' + (getIdx() + 1) + ' 篇；点开始自动切换逐个填' : '下一篇：第 ' + (getIdx() + 1) + ' 篇，点填下一篇'));
+  setInterval(checkAuto, 700);
+  document.addEventListener('visibilitychange', function () { emptySince = 0; checkAuto(); });
+  window.addEventListener('focus', function () { emptySince = 0; checkAuto(); });
+  window.addEventListener('pageshow', function () { emptySince = 0; checkAuto(); });
+  window.addEventListener('hashchange', function () { emptySince = 0; checkAuto(); });
+  window.addEventListener('storage', function (e) { if (e.key === KEY_SAVE) refreshSaveInfo(); });
+  checkAuto();
+})();
