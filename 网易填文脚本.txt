@@ -1,9 +1,10 @@
 // ==UserScript==
-// @name         网易自动填标题正文
+// @name         网易搜狐自动填标题正文
 // @namespace    naiwa
-// @version      1.9.0
-// @description  从奶蛙助手回答文档逐篇取，第一行填标题、其余填正文；点开始自动切换后填完自动切到下一个发文标签页逐个填，填完自动停；单独存档点可随时切回
+// @version      2.0.0
+// @description  网易号+搜狐号通用，从奶蛙助手回答文档逐篇取，第一行填标题、其余填正文；点开始自动切换后填完自动切到下一个发文标签页逐个填，填完自动停；单独存档点可随时切回
 // @match        https://mp.163.com/*
+// @match        https://mp.sohu.com/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_openInTab
 // @connect      127.0.0.1
@@ -37,7 +38,7 @@
 
   var box = document.createElement('div');
   box.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:999999;background:#14532d;color:#fff;padding:12px;border-radius:12px;font:14px sans-serif;box-shadow:0 4px 20px #0006';
-  box.innerHTML = '<div style="font-weight:bold;margin-bottom:8px">🐸 网易填文</div>' +
+  box.innerHTML = '<div style="font-weight:bold;margin-bottom:8px">🐸 网易搜狐填文</div>' +
     '<button id="wy-next" style="color:#14532d;background:#facc15;border:0;padding:9px 14px;border-radius:8px;font-weight:bold;cursor:pointer">填下一篇</button> ' +
     '<button id="wy-auto" style="color:#14532d;background:#fff;border:0;padding:8px 10px;border-radius:8px;cursor:pointer">自动填：开</button><br>' +
     '<button id="wy-chain" style="color:#14532d;background:#4ade80;border:0;padding:9px 14px;border-radius:8px;font-weight:bold;cursor:pointer;margin-top:8px">开始自动切换逐个填</button> ' +
@@ -369,7 +370,7 @@
   // 所以填完一篇就开一个新的空发文标签页并切过去（GM_openInTab active），
   // 新标签页靠自动填接力填下一篇，一篇一个标签页，直到回答文档填完自动停。
   function publishUrl() {
-    return location.origin + location.pathname + '#/article-publish';
+    return /sohu\.com/.test(location.hostname) ? location.href : location.origin + location.pathname + '#/article-publish';
   }
   function openNextTab() {
     var now = Date.now();
@@ -387,7 +388,7 @@
     var w = window.open(url, '_blank');
     if (!w) {
       setChain(false); refreshChainBtn();
-      say('浏览器拦了新标签页，允许 mp.163.com 弹窗后再点开始自动切换');
+      say('浏览器拦了新标签页，允许本站弹窗后再点开始自动切换');
     }
   }
   // 一篇填完后接力：还有下一篇就等编辑器存一下草稿再切下一个标签页
@@ -411,7 +412,7 @@
   var emptySince = 0;      // 标题+正文都空的起始时间，稳定一小会儿才填，避开页面加载/跳转中间态
   var nextAutoAt = 0;      // 自动填失败后的冷却，避免反复重试同一篇
   function isPublishPage() {
-    return /article-publish|publish/.test(location.hash || '') || /article-publish|publish/.test(location.pathname || '');
+    return /article-publish|publish|addarticle|addArticle|editor|contentManagement/.test((location.hash||'')+(location.pathname||'')) || !!findTitle();
   }
   function bodyIsEmpty(b) {
     if (!b || !b.el) return false;
