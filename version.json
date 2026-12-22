@@ -1,1 +1,1 @@
-{"_readme": "OTA 清单（GitHub Pages 长期托管，2026-12-22）", "version": "new-20261222", "downloadUrl": "https://zzy07888-cmd.github.io/wenben-tihuan/index.html", "changelog": "文本替换新版（2026-12-22）：手机版大按钮排版、顶部导航（粘贴/替换/保存/清空/设置）、查找替换合并框、历史记录、设置页（深浅色/字体/界面色/存储/自动保存/OTA）、OTA 自动更新"}
+{"_readme": "OTA 清单（GitHub Pages 长期托管，2026-12-22）", "date": "2026-12-22", "downloadUrl": "https://zzy07888-cmd.github.io/wenben-tihuan/index.html", "notes": "文本替换新版：奶蛙黄绿配色、左侧导航、卡片布局，功能沿用 beta 版（批量生成、回收站流水线、剪贴板队列、导出 queue.txt、自动保存）。", "version": "new-20261222"}
