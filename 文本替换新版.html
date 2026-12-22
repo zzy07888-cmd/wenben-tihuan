@@ -38,9 +38,18 @@ kbd{background:#26312a;color:#ffe27a;border-radius:6px;padding:2px 8px;font-fami
 
 /* ===== 布局：左侧导航 + 主区 ===== */
 .shell{display:flex;min-height:100vh}
-.rail{width:212px;flex:0 0 212px;background:linear-gradient(180deg,#22301f,#2c4423 55%,#35602a);
-  color:#eef6e6;padding:22px 16px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:6px}
-.rail .logo{font-size:23px;font-weight:900;letter-spacing:.5px;line-height:1.25}
+.rail{width:232px;flex:0 0 232px;background:linear-gradient(180deg,#22301f,#2c4423 55%,#35602a);
+  color:#eef6e6;padding:22px 16px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:6px;
+  transition:width .22s ease,flex-basis .22s ease,padding .22s ease;overflow:hidden}
+.rail .logo{font-size:22px;font-weight:900;letter-spacing:.5px;line-height:1.25;white-space:nowrap}
+.rail-toggle{align-self:flex-end;border:1.5px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff;
+  border-radius:999px;padding:6px 13px;font-size:13px;font-weight:800;white-space:nowrap;transition:background .15s}
+.rail-toggle:hover{background:rgba(255,255,255,.25)}
+body.rail-collapsed .rail{width:56px;flex-basis:56px;padding:16px 8px;align-items:center}
+body.rail-collapsed .rail .logo,body.rail-collapsed .rail .greeting,body.rail-collapsed .rail nav,
+body.rail-collapsed .rail .rail-foot{display:none}
+body.rail-collapsed .rail-toggle{align-self:center;padding:8px 10px;font-size:16px}
+body.rail-collapsed .main{max-width:1500px}
 .rail .logo .frog{display:inline-block;background:var(--yellow);border-radius:12px;padding:2px 9px;margin-right:6px;box-shadow:0 3px 0 var(--yellow-d)}
 .rail .greeting{color:#cfe6bd;font-size:13px;margin:6px 2px 16px;display:flex;align-items:center;gap:7px}
 .greeting-dot{width:8px;height:8px;border-radius:50%;background:var(--yellow);box-shadow:0 0 0 3px rgba(255,201,31,.3);flex:0 0 auto}
@@ -276,6 +285,7 @@ kbd{background:#26312a;color:#ffe27a;border-radius:6px;padding:2px 8px;font-fami
   .rail nav{flex-direction:row;flex-wrap:wrap}
   .rail .rail-foot{margin-top:12px}
   .rail .hotkeys-mini{display:none}
+  body.rail-collapsed .rail{width:auto;flex:none;padding:8px 12px;align-items:flex-end}
   .main{padding:18px 14px 44px}
   .panel{padding:18px 16px}
   .soup{flex-wrap:wrap}
@@ -294,9 +304,11 @@ kbd{background:#26312a;color:#ffe27a;border-radius:6px;padding:2px 8px;font-fami
 <button id="otaCheckBtn" type="button" title="查看是否有新版">🔔 检查更新</button>
 <div id="otaBar" role="status" hidden><span id="otaText"></span><button id="otaUpgradeBtn" type="button" hidden>立即升级</button><button id="otaCloseBtn" type="button">关闭</button></div>
 
+<script>try{if(localStorage.getItem('wenben-rail-collapsed')==='1')document.body.classList.add('rail-collapsed');}catch(e){}</script>
 <div class="shell">
   <aside class="rail">
-    <div class="logo"><span class="frog">🐸</span>文本替换<br/>新版</div>
+    <button class="rail-toggle" id="railToggle" type="button" title="收起左侧导航" aria-expanded="true">‹ 收起</button>
+    <div class="logo"><span class="frog">🐸</span>文本替换新版</div>
     <p class="greeting"><span class="greeting-dot" aria-hidden="true"></span>这个森软又在上班哒</p>
     <nav aria-label="功能导航">
       <a href="#sec-single"><span class="n">1</span>单条替换</a>
@@ -3725,6 +3737,24 @@ kbd{background:#26312a;color:#ffe27a;border-radius:6px;padding:2px 8px;font-fami
   if(upgradeBtn)upgradeBtn.addEventListener('click',upgrade);
   if(checkBtn)checkBtn.addEventListener('click',function(){check(true);});
   check(false);
+})();
+</script>
+<script>
+(function(){
+  var btn=document.getElementById('railToggle');
+  if(!btn)return;
+  function sync(){
+    var c=document.body.classList.contains('rail-collapsed');
+    btn.textContent=c?'›':'‹ 收起';
+    btn.title=c?'展开左侧导航':'收起左侧导航';
+    btn.setAttribute('aria-expanded',c?'false':'true');
+  }
+  btn.addEventListener('click',function(){
+    var c=document.body.classList.toggle('rail-collapsed');
+    try{localStorage.setItem('wenben-rail-collapsed',c?'1':'0');}catch(e){}
+    sync();
+  });
+  sync();
 })();
 </script>
 </body>
