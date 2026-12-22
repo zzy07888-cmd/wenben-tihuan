@@ -1,0 +1,3669 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light" />
+<link rel="icon" href="data:," />
+<title>文本替换新版</title>
+<!-- 全离线自包含：无外部字体/脚本/图片，断网双击打开 -->
+<style>
+:root{
+  --ink:#1c2420; --muted:#6b7a70; --bg:#f4f6ef; --card:#ffffff; --line:#e3e9dc;
+  --yellow:#ffc91f; --yellow-d:#e5a800; --green:#2fa84f; --green-d:#1e7d39; --green-soft:#e7f6ec;
+  --orange:#f59e0b; --purple:#7c5cd6; --red:#e05252; --radius:16px;
+  --shadow:0 2px 10px rgba(60,80,50,.07),0 10px 30px rgba(60,80,50,.06);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:"PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,-apple-system,sans-serif;
+  font-size:15px;line-height:1.55}
+button{font-family:inherit;cursor:pointer}
+textarea,input[type=text],select{font-family:inherit;font-size:15px;color:var(--ink)}
+textarea{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;resize:vertical;
+  background:#fcfdf9;outline:none;transition:border-color .15s,box-shadow .15s;line-height:1.6}
+textarea:focus,input[type=text]:focus,select:focus{border-color:var(--green);box-shadow:0 0 0 3px rgba(47,168,79,.15);background:#fff}
+input[type=text]{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:11px 14px;background:#fcfdf9;outline:none;transition:border-color .15s,box-shadow .15s}
+select{border:1.5px solid var(--line);border-radius:9px;padding:6px 8px;background:#fff;outline:none}
+::selection{background:#ffe27a;color:#5c4300}
+#replaceText::selection{background:#2f6fed;color:#fff}
+.meta{color:var(--muted);font-size:12.5px;font-weight:400}
+.small-btn{border:1.5px solid var(--line);background:#fff;border-radius:10px;padding:7px 13px;font-size:13.5px;
+  display:inline-flex;align-items:center;gap:6px;transition:all .15s;color:var(--ink)}
+.small-btn:hover{border-color:var(--green);color:var(--green-d);background:var(--green-soft)}
+.small-btn:disabled{opacity:.45;cursor:not-allowed}
+.small-btn svg{width:15px;height:15px}
+kbd{background:#26312a;color:#ffe27a;border-radius:6px;padding:2px 8px;font-family:inherit;font-size:12.5px;font-weight:700}
+
+/* ===== 布局：左侧导航 + 主区 ===== */
+.shell{display:flex;min-height:100vh}
+.rail{width:212px;flex:0 0 212px;background:linear-gradient(180deg,#22301f,#2c4423 55%,#35602a);
+  color:#eef6e6;padding:22px 16px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:6px}
+.rail .logo{font-size:23px;font-weight:900;letter-spacing:.5px;line-height:1.25}
+.rail .logo .frog{display:inline-block;background:var(--yellow);border-radius:12px;padding:2px 9px;margin-right:6px;box-shadow:0 3px 0 var(--yellow-d)}
+.rail .greeting{color:#cfe6bd;font-size:13px;margin:6px 2px 16px;display:flex;align-items:center;gap:7px}
+.greeting-dot{width:8px;height:8px;border-radius:50%;background:var(--yellow);box-shadow:0 0 0 3px rgba(255,201,31,.3);flex:0 0 auto}
+.rail nav{display:flex;flex-direction:column;gap:4px}
+.rail nav a{color:#dceccf;text-decoration:none;padding:10px 12px;border-radius:11px;font-size:15px;font-weight:600;transition:background .15s,color .15s}
+.rail nav a:hover{background:rgba(255,255,255,.12);color:#fff}
+.rail nav a .n{color:var(--yellow);font-weight:900;margin-right:8px}
+.rail .rail-foot{margin-top:auto;display:flex;flex-direction:column;gap:10px}
+.offline-btn{border:none;background:var(--yellow);color:#4a3800;font-weight:800;border-radius:12px;padding:11px 12px;
+  font-size:14px;display:flex;align-items:center;justify-content:center;gap:7px;box-shadow:0 3px 0 var(--yellow-d);transition:transform .1s}
+.offline-btn:hover{transform:translateY(-1px)}
+.offline-btn svg{width:16px;height:16px}
+.rail .hotkeys-mini{font-size:12px;color:#b9d3a4;line-height:2}
+.main{flex:1;min-width:0;padding:26px 30px 60px;max-width:1240px;margin:0 auto;width:100%}
+
+/* 毒鸡汤条 */
+.soup{display:flex;align-items:center;gap:14px;background:#fff8dd;border:1.5px dashed #ecd27a;border-radius:var(--radius);
+  padding:12px 18px;margin-bottom:22px}
+.soup-tag{background:var(--yellow);color:#5c4300;font-weight:900;font-size:12.5px;border-radius:999px;padding:3px 11px;flex:0 0 auto}
+.soup-text{margin:0;flex:1;font-size:15.5px}
+.soup-note{color:#a08a3a;font-size:12px;white-space:nowrap}
+.soup-btn{border:1.5px solid #ecd27a;background:#fff;border-radius:999px;padding:6px 15px;font-weight:700;color:#8a6d00;flex:0 0 auto}
+.soup-btn:hover{background:var(--yellow)}
+.soup-text.fading{opacity:.25;transition:opacity .2s}
+.soup-text{transition:opacity .2s}
+
+/* 区块卡片 */
+.panel{background:var(--card);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);
+  padding:24px 26px;margin-bottom:24px;scroll-margin-top:20px}
+.panel-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:6px}
+.panel-title{font-size:21px;font-weight:900}
+.panel-sub{color:var(--muted);font-size:13.5px;margin:0 0 16px}
+.batch-tag{font-size:11.5px;font-weight:800;border-radius:999px;padding:2px 10px;margin-left:9px;vertical-align:3px;
+  background:#fff3e0;color:#b96a00;border:1px solid #ffd9a3}
+.batch .batch-tag,.panel .tag-ever{background:#e3efff;color:#2456c4;border-color:#bcd2ff}
+.field-label{display:flex;justify-content:space-between;align-items:baseline;margin:14px 0 7px;font-weight:700;font-size:14px}
+
+/* 单条替换 */
+.single-grid{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+#inputText,#resultText{min-height:190px}
+#resultText{background:var(--green-soft);border-color:#bfe6cb}
+.find-replace{display:grid;grid-template-columns:1fr 44px 1fr;gap:8px;align-items:end;margin-top:4px}
+.find-replace label{display:block;font-weight:700;font-size:14px;margin-bottom:7px}
+#replaceText{font-size:17px;font-weight:700;border-color:#ffd34d;background:#fffbe9}
+#replaceText.ready{border-color:var(--yellow-d);box-shadow:0 0 0 3px rgba(255,201,31,.35)}
+.icon-btn{width:42px;height:42px;border-radius:50%;border:1.5px solid var(--line);background:#fff;font-size:19px;color:var(--green-d)}
+.icon-btn:hover{background:var(--green-soft);border-color:var(--green)}
+.hint{color:var(--muted);font-size:13px;margin-top:9px;min-height:20px}
+.options{display:flex;align-items:center;gap:16px;margin-top:12px;flex-wrap:wrap}
+.check{display:flex;align-items:center;gap:7px;font-size:14px;cursor:pointer}
+.check input{width:17px;height:17px;accent-color:var(--green)}
+.execute-btn{border:none;background:var(--green);color:#fff;font-weight:800;font-size:15px;border-radius:12px;
+  padding:11px 24px;box-shadow:0 3px 0 var(--green-d)}
+.execute-btn:hover{filter:brightness(1.06)}
+.auto-bar{margin-top:16px;border-radius:12px;padding:11px 15px;background:#f2f5ec;color:var(--muted);font-size:14px;font-weight:600}
+.auto-bar .status{display:flex;align-items:center;gap:9px}
+.status-dot{width:10px;height:10px;border-radius:50%;background:#b9c4ae;flex:0 0 auto}
+.auto-bar.ok{background:var(--green-soft);color:var(--green-d)}
+.auto-bar.ok .status-dot{background:var(--green)}
+.auto-bar.warn{background:#fff3e0;color:#b96a00}
+.auto-bar.warn .status-dot{background:var(--orange)}
+.result-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.replaced-badge{background:var(--yellow);color:#5c4300;font-weight:900;border-radius:999px;padding:4px 14px;font-size:13.5px}
+.result-foot{display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:10px;flex-wrap:wrap}
+.summary{margin-top:18px;background:#f7faf2;border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.summary-title{font-weight:800;font-size:14px;margin-bottom:10px}
+.summary-title .info{display:inline-flex;width:18px;height:18px;border-radius:50%;background:var(--green);color:#fff;
+  align-items:center;justify-content:center;font-size:12px;margin-right:7px;font-style:italic}
+.summary-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;text-align:center}
+.summary-item span{display:block;color:var(--muted);font-size:12.5px}
+.summary-item b{font-size:21px}
+.tips{margin-top:16px;font-size:13.5px;color:#55624f}
+.tips-title{font-weight:800;display:flex;align-items:center;gap:6px;color:var(--ink)}
+.tips ul{margin:7px 0 0;padding-left:19px}
+.tips li{margin:3px 0}
+
+/* 批量生成 */
+.batch-grid{display:grid;grid-template-columns:1.25fr 1fr;gap:22px}
+#batchTemplate{min-height:200px}
+#batchNames{min-height:200px}
+.batch-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.batch-find{margin-top:16px;background:#f7faf2;border:1px solid var(--line);border-radius:12px;padding:11px 15px;font-size:14px}
+.batch-find .empty{color:var(--orange)}
+.hotkey-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px}
+.hk-title{font-weight:800;font-size:13.5px}
+.hk{background:#f2f5ec;border:1px solid var(--line);border-radius:999px;padding:5px 12px 5px 6px;font-size:13px;
+  display:inline-flex;gap:7px;align-items:center;transition:all .15s}
+.hk.flash{background:var(--yellow);border-color:var(--yellow-d)}
+.batch-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:18px}
+.batch-gen{border:none;background:linear-gradient(135deg,#3cb85c,#1e7d39);color:#fff;font-weight:900;font-size:16.5px;
+  border-radius:14px;padding:14px 30px;box-shadow:0 4px 0 #155c2a}
+.batch-gen:hover{filter:brightness(1.07)}
+.batch-queue{border:none;background:var(--purple);color:#fff;font-weight:800;font-size:15px;border-radius:14px;
+  padding:14px 22px;box-shadow:0 4px 0 #5a3fb0}
+.batch-queue:hover{filter:brightness(1.08)}
+.batch-next{border:none;background:var(--yellow);color:#4a3800;font-weight:900;font-size:15px;border-radius:14px;
+  padding:14px 22px;box-shadow:0 4px 0 var(--yellow-d)}
+.batch-next:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
+.batch-dl{border:1.5px solid var(--line);background:#fff;font-weight:700;border-radius:14px;padding:13px 20px;font-size:14.5px}
+.batch-dl:disabled{opacity:.45;cursor:not-allowed}
+.batch-progress{font-weight:800;color:var(--green-d)}
+.batch-status,.doubao-status,.publish-status,.queue-status{margin-top:14px;border-radius:12px;padding:11px 15px;
+  background:#f2f5ec;color:#55624f;font-size:14px;line-height:1.6}
+.batch-status.ok,.doubao-status.ok,.publish-status.ok,.queue-status.ok{background:var(--green-soft);color:var(--green-d)}
+.batch-status.warn,.doubao-status.warn,.publish-status.warn,.queue-status.warn{background:#fff3e0;color:#9a5b00}
+.autosave-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px;padding:11px 14px;
+  border:1.5px solid #bfe6cb;background:#f2fbf4;border-radius:12px;font-size:13.5px;color:var(--green-d)}
+.autosave-bar.warn{border-color:#ffd9a3;background:#fff8ec;color:#9a5b00}
+.autosave-bar .msg{flex:1 1 280px}
+.autosave-bar button{border:1.5px solid #bfe6cb;background:#fff;color:var(--green-d);border-radius:9px;padding:6px 12px;font-size:13px;font-weight:700}
+.autosave-bar button:hover{background:var(--green-soft)}
+
+/* 回收 + 当前条 */
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}
+.doubao-steps,.publish-steps,.queue-steps{color:#55624f;font-size:13.5px;margin:0 0 14px;line-height:1.7}
+.doubao-progress,.queue-progress{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;background:#f7faf2;
+  border:1px solid var(--line);border-radius:12px;padding:11px 15px;font-size:14px;margin-bottom:14px}
+.doubao-progress .cur{font-weight:900;color:var(--green-d)}
+.doubao-bar,.queue-bar{flex:1 1 120px;height:10px;background:#e6edda;border-radius:999px;overflow:hidden}
+.doubao-bar-fill,.queue-bar-fill{height:100%;width:0;background:linear-gradient(90deg,var(--yellow),var(--green));
+  border-radius:999px;transition:width .35s ease}
+.doubao-label,.publish-label{display:flex;justify-content:space-between;align-items:center;gap:10px;
+  font-weight:700;font-size:13.5px;margin-bottom:7px;flex-wrap:wrap}
+.doubao-label label:last-child,.publish-label label:last-child{font-weight:400;color:var(--muted);display:flex;gap:7px;align-items:center}
+#doubaoRecovery{min-height:150px;border-color:#ffd34d;background:#fffdf4}
+.doubao-actions,.publish-actions,.queue-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px;align-items:center}
+.doubao-confirm,.queue-confirm{margin-top:12px;border:1.5px solid #ffd9a3;background:#fff8ec;border-radius:12px;padding:13px 15px;font-size:14px}
+.doubao-confirm .row,.queue-confirm .row{display:flex;gap:9px;margin-top:10px}
+.doubao-confirm .yes,.queue-confirm .yes{border:none;background:var(--orange);color:#fff;font-weight:800;border-radius:10px;padding:9px 20px}
+.doubao-confirm .no,.queue-confirm .no{border:1.5px solid var(--line);background:#fff;border-radius:10px;padding:9px 20px;font-weight:700}
+.doubao-pick{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.pick-note{width:100%;color:#9a5b00;font-size:13px}
+.pick-btn{border:1.5px solid #ffd9a3;background:#fff;border-radius:999px;padding:7px 15px;font-weight:700}
+.pick-btn:hover{background:#fff3e0}
+.publish-progress{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:14px}
+.publish-chip{background:#f2f5ec;border:1px solid var(--line);border-radius:999px;padding:6px 15px;font-size:13.5px}
+.publish-chip.active{background:var(--green-soft);border-color:#bfe6cb;color:var(--green-d);font-weight:700}
+.publish-current{border:1.5px solid var(--line);border-radius:16px;padding:16px 18px;background:#fcfdf9}
+.publish-cur-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.publish-cur-seq{background:var(--ink);color:var(--yellow);font-weight:900;border-radius:9px;padding:3px 12px;font-size:13.5px}
+.publish-cur-name{font-weight:900;font-size:17px}
+.publish-cur-state{margin-left:auto;font-size:12.5px;font-weight:800;border-radius:999px;padding:3px 12px;background:#fff3e0;color:#b96a00}
+.publish-cur-state.done{background:var(--green-soft);color:var(--green-d)}
+.publish-cur-state.wait{background:#f2f5ec;color:var(--muted)}
+.publish-body{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px;max-height:180px;
+  overflow:auto;white-space:pre-wrap;font-size:14px;margin:0;color:#3c4a3a}
+.publish-copy{border:none;background:var(--green);color:#fff;font-weight:800;border-radius:12px;padding:11px 20px;box-shadow:0 3px 0 var(--green-d)}
+.publish-copy:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
+.publish-mark{border:none;background:var(--yellow);color:#4a3800;font-weight:900;border-radius:12px;padding:11px 20px;box-shadow:0 3px 0 var(--yellow-d)}
+.publish-mark:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
+.precheck{margin-top:14px}
+.precheck-btn{border:1.5px dashed #b9d3a4;background:#f7faf2;border-radius:12px;padding:10px 18px;font-weight:800;color:var(--green-d)}
+.precheck-btn:hover{background:var(--green-soft)}
+.precheck-report{margin-top:10px;font-size:14px;line-height:1.7}
+.precheck-report.ok{background:var(--green-soft);color:var(--green-d);border-radius:12px;padding:11px 15px}
+.precheck-report.warn{background:#fff3e0;color:#9a5b00;border-radius:12px;padding:11px 15px}
+
+/* 队列 */
+#queueInput{min-height:110px}
+.queue-add{border:none;background:var(--purple);color:#fff;font-weight:800;border-radius:12px;padding:11px 20px;box-shadow:0 3px 0 #5a3fb0}
+.queue-copy{border:none;background:var(--yellow);color:#4a3800;font-weight:900;border-radius:12px;padding:11px 20px;box-shadow:0 3px 0 var(--yellow-d)}
+.queue-copy:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
+.queue-list{margin-top:16px;display:flex;flex-direction:column;gap:9px}
+.queue-empty{color:var(--muted);text-align:center;padding:18px;border:1.5px dashed var(--line);border-radius:12px}
+.queue-item{display:flex;gap:12px;align-items:flex-start;border:1.5px solid var(--line);border-radius:14px;padding:12px 15px;background:#fcfdf9}
+.queue-item.next{border-color:var(--yellow-d);background:#fffbe9;box-shadow:0 0 0 3px rgba(255,201,31,.25)}
+.queue-item.done{opacity:.55}
+.queue-seq{background:var(--ink);color:var(--yellow);font-weight:900;border-radius:8px;padding:2px 10px;font-size:13px;flex:0 0 auto}
+.queue-main{flex:1;min-width:0}
+.queue-preview{white-space:pre-wrap;word-break:break-word;font-size:14px;max-height:88px;overflow:hidden}
+.queue-item.expanded .queue-preview{max-height:none}
+.queue-meta{color:var(--muted);font-size:12px;margin-top:4px}
+.queue-item-actions{display:flex;gap:6px;flex-wrap:wrap}
+.queue-editor{width:100%;min-height:90px;margin-top:8px}
+
+/* 批量卡片 */
+.batch-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:16px;margin-top:22px}
+.batch-card{border:1.5px solid var(--line);border-radius:16px;padding:16px 18px;background:#fcfdf9;transition:border-color .15s,box-shadow .15s}
+.batch-card.next{border-color:var(--yellow-d);background:#fffbe9;box-shadow:0 0 0 3px rgba(255,201,31,.3)}
+.batch-card.copied{border-color:#bfe6cb}
+.batch-card-head{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.batch-seq{background:var(--ink);color:var(--yellow);font-weight:900;border-radius:8px;padding:2px 11px;font-size:13px}
+.batch-name{font-weight:900;font-size:16px}
+.batch-count{color:var(--muted);font-size:12.5px}
+.batch-count.zero{color:var(--red);font-weight:800}
+.batch-copied-tag{background:var(--green-soft);color:var(--green-d);font-size:12px;font-weight:800;border-radius:999px;padding:2px 10px}
+.batch-preview{white-space:pre-wrap;word-break:break-word;font-size:13.5px;color:#3c4a3a;max-height:120px;overflow:hidden;margin:11px 0}
+.batch-card.expanded .batch-preview{max-height:none}
+.batch-card-actions{display:flex;gap:8px;flex-wrap:wrap}
+.batch-copy{border:none;background:var(--green);color:#fff;font-weight:800;border-radius:10px;padding:9px 18px;box-shadow:0 3px 0 var(--green-d)}
+.batch-rec{margin-top:13px;border-top:1.5px dashed #bfe6cb;padding-top:12px}
+.batch-rec-head{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.batch-rec-tag{background:var(--green);color:#fff;font-size:12px;font-weight:800;border-radius:999px;padding:2px 11px}
+.batch-copy-rec{border:none;background:var(--yellow);color:#4a3800;font-weight:800;border-radius:10px;padding:8px 16px;box-shadow:0 3px 0 var(--yellow-d)}
+.batch-rec-preview{white-space:pre-wrap;word-break:break-word;font-size:13.5px;color:#3c4a3a;max-height:120px;overflow:hidden;margin:10px 0}
+.batch-card.expanded .batch-rec-preview{max-height:none}
+.batch-rec-editor{width:100%;min-height:140px;margin:10px 0}
+.batch-pub{margin-top:11px;display:flex;gap:8px;flex-wrap:wrap}
+.pub-toggle{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:6px 15px;font-weight:700;font-size:13px}
+.pub-toggle.done{background:var(--green-soft);border-color:#bfe6cb;color:var(--green-d)}
+.pub-jump{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:6px 15px;font-size:13px;font-weight:700}
+
+/* 字数统计 */
+.tools-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap}
+.seg{display:flex;background:#f2f5ec;border:1px solid var(--line);border-radius:999px;padding:4px}
+.seg button{border:none;background:transparent;border-radius:999px;padding:7px 20px;font-weight:800;font-size:14px;color:var(--muted)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--yellow)}
+.stat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:13px;margin-top:16px}
+.stat{background:#f7faf2;border:1px solid var(--line);border-radius:15px;padding:16px;text-align:center}
+.stat.hero{background:linear-gradient(135deg,#fff3bf,#ffe27a);border-color:#ecd27a}
+.stat .num{font-size:30px;font-weight:900;line-height:1.15}
+.stat .num small{font-size:14px;font-weight:700}
+.stat .cap{color:var(--muted);font-size:12.5px;margin-top:3px}
+.tools-foot{margin-top:14px}
+.diff-chip{display:inline-block;background:#f2f5ec;border:1px solid var(--line);border-radius:999px;padding:7px 16px;font-size:13.5px;font-weight:700}
+.tidy{margin-top:20px;border-top:1.5px dashed var(--line);padding-top:16px}
+.tidy-head{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
+.tidy-title{font-weight:900;font-size:16px}
+.tidy-note{color:var(--muted);font-size:13px}
+.tidy-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.tidy-btn{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:8px 17px;font-weight:700;font-size:13.5px}
+.tidy-btn:hover{border-color:var(--green);color:var(--green-d);background:var(--green-soft)}
+.tidy-btn:disabled{opacity:.45;cursor:not-allowed}
+.foot-note{text-align:center;color:var(--muted);font-size:13px;margin-top:8px}
+
+@media (max-width:1020px){
+  .duo,.single-grid,.batch-grid{grid-template-columns:1fr}
+  .stat-grid{grid-template-columns:repeat(2,1fr)}
+}
+@media (max-width:760px){
+  .shell{flex-direction:column}
+  .rail{width:auto;flex:none;height:auto;position:static;padding:16px}
+  .rail nav{flex-direction:row;flex-wrap:wrap}
+  .rail .rail-foot{margin-top:12px}
+  .rail .hotkeys-mini{display:none}
+  .main{padding:18px 14px 44px}
+  .panel{padding:18px 16px}
+  .soup{flex-wrap:wrap}
+  .soup-note{display:none}
+  .summary-grid{grid-template-columns:repeat(2,1fr)}
+}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <div class="logo"><span class="frog">🐸</span>文本替换<br/>新版</div>
+    <p class="greeting"><span class="greeting-dot" aria-hidden="true"></span>这个森软又在上班哒</p>
+    <nav aria-label="功能导航">
+      <a href="#sec-single"><span class="n">1</span>单条替换</a>
+      <a href="#sec-batch"><span class="n">2</span>批量生成</a>
+      <a href="#sec-recycle"><span class="n">3</span>回收流水线</a>
+      <a href="#sec-current"><span class="n">4</span>当前条</a>
+      <a href="#sec-queue"><span class="n">5</span>剪贴板队列</a>
+      <a href="#sec-stats"><span class="n">6</span>字数统计</a>
+    </nav>
+    <div class="rail-foot">
+      <div class="hotkeys-mini">
+        <kbd>Alt+1</kbd> 下一条结果<br/>
+        <kbd>Alt+2</kbd> 当前条正文<br/>
+        <kbd>Alt+3</kbd> 队列当前项<br/>
+        <kbd>Alt+4</kbd> 队列回退 · <kbd>Alt+5</kbd> 重置
+      </div>
+      <button class="offline-btn" id="offlineBtn" type="button" title="把整个工具保存成单个 HTML 文件到电脑，断网也能双击打开">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 21h16"/></svg>
+        <span id="offlineBtnText">下载离线版到桌面</span></button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="soup">
+      <span class="soup-tag">毒鸡汤</span>
+      <p class="soup-text" id="soupText" aria-live="polite">正在生成…</p>
+      <span class="soup-note">已内置 · 断网也能用</span>
+      <button class="soup-btn" id="soupBtn" type="button">换一条</button>
+    </div>
+
+    <!-- 1 单条替换 -->
+    <section class="panel" id="sec-single" aria-label="单条替换">
+      <div class="panel-head"><span class="panel-title">单条替换</span><span class="meta">粘贴即替换、自动复制，不用点按钮</span></div>
+      <div class="single-grid">
+        <div>
+          <div class="field-label"><label for="inputText">原始文本</label>
+            <span style="display:flex;gap:8px;align-items:center"><span class="meta" id="inputMeta">0 字</span>
+            <button class="small-btn" id="pasteBtn" type="button">粘贴</button>
+            <button class="small-btn" id="clearBtn" type="button">清空</button></span></div>
+          <textarea id="inputText" placeholder="在这里粘贴或输入原文…"></textarea>
+          <div class="find-replace">
+            <div>
+              <label for="findText">查找内容</label>
+              <input id="findText" type="text" placeholder="要被替换的内容" autocomplete="off" />
+            </div>
+            <button class="icon-btn" id="swapBtn" type="button" aria-label="交换查找与替换" title="交换查找与替换">⇄</button>
+            <div>
+              <label for="replaceText">替换为（粘贴即自动复制）</label>
+              <input id="replaceText" type="text" placeholder="替换成什么（留空就是删掉）" autocomplete="off" />
+            </div>
+          </div>
+          <div class="hint" id="matchHint">输入查找内容后，这里会显示能找到几处</div>
+          <div class="options">
+            <label class="check" for="caseToggle"><input type="checkbox" id="caseToggle" />区分大小写</label>
+            <button class="execute-btn" id="executeBtn" type="button">⇄ 执行替换</button>
+          </div>
+          <div class="auto-bar" id="autoBar" role="status" aria-live="polite">
+            <span class="status"><span class="status-dot"></span><span id="autoStatus">全自动复制已开启，填好后会自动复制</span></span>
+          </div>
+        </div>
+        <div>
+          <div class="field-label"><label for="resultText">替换结果</label>
+            <span style="display:flex;gap:8px;align-items:center"><span class="replaced-badge" id="replaceBadge">已替换 0 处</span>
+            <span class="meta" id="resultMeta">0 字</span>
+            <button class="small-btn" id="copyResultBtn" type="button">复制结果</button></span></div>
+          <textarea id="resultText" placeholder="替换后的文本会自动出现在这里，并自动复制…" readonly></textarea>
+          <div class="result-foot">
+            <span class="meta" id="replaceMeta"></span>
+            <button class="small-btn" id="useAsInputBtn" type="button">↑ 用结果继续替换</button>
+          </div>
+          <div class="summary" aria-label="替换统计">
+            <div class="summary-title"><span class="info" aria-hidden="true">i</span>替换统计</div>
+            <div class="summary-grid">
+              <div class="summary-item"><span>替换次数</span><b id="sumCount">0</b></div>
+              <div class="summary-item"><span>总字数</span><b id="sumChars">0</b></div>
+              <div class="summary-item"><span>行数</span><b id="sumLines">0</b></div>
+              <div class="summary-item"><span>处理用时</span><b id="sumTime">0 ms</b></div>
+            </div>
+          </div>
+          <div class="tips">
+            <div class="tips-title">💡 操作提示</div>
+            <ul>
+              <li>粘贴到「替换为」或原文框会立即替换并复制；打字停下约 0.15 秒也会自动复制。状态条显示「✓ 已复制」再切走就不会丢</li>
+              <li>「替换为」变蓝选中时直接打字或粘贴，就能整段覆写成新的</li>
+              <li>在「查找内容」里输入只更新预览，不会复制、也不会抢走光标</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2 批量生成 -->
+    <section class="panel batch" id="sec-batch" aria-label="批量生成">
+      <div class="panel-head"><span class="panel-title">批量生成<span class="batch-tag tag-ever">一劳永逸</span></span></div>
+      <p class="panel-sub">模板只放一次，名称一列粘进来（一行一个），点一次生成全部，带序号一张卡一条逐条复制。全部在本机离线完成。</p>
+      <div class="batch-grid">
+        <div>
+          <div class="field-label"><label for="batchTemplate">① 模板文本</label><span class="meta" id="batchTemplateMeta">0 字</span></div>
+          <textarea id="batchTemplate" placeholder="把模板粘贴到这里；也可以上传 .txt 或 Word .docx 文件（离线解析，不联网）。&#10;留空时自动用上方「原始文本」当模板。"></textarea>
+          <div class="batch-actions">
+            <button class="small-btn" id="batchUploadTxt" type="button">上传 .txt</button>
+            <button class="small-btn" id="batchUploadDocx" type="button">上传 Word .docx</button>
+            <button class="small-btn" id="batchUseInput" type="button">把上方原文用作模板</button>
+            <input type="file" id="batchFile" accept=".txt,.docx,text/plain" hidden />
+          </div>
+        </div>
+        <div>
+          <div class="field-label"><label for="batchNames">② 名称列表（一行一个）</label><span class="meta" id="batchNamesMeta">共 0 条</span></div>
+          <textarea id="batchNames" placeholder="把一列名称整列粘贴进来，一行一个，例如：&#10;象屿兰亭雅颂&#10;洪投蓝城桂悦云章&#10;……&#10;空行和首尾空格会自动去掉。"></textarea>
+          <div class="batch-actions">
+            <button class="small-btn" id="batchClearNames" type="button">清空名称</button>
+          </div>
+        </div>
+      </div>
+      <div class="batch-find">③ 查找内容沿用上方「查找内容」：<b id="batchFindEcho" class="empty">（还没填，先在上方填好要被替换的旧名称）</b><span id="batchCaseEcho"></span></div>
+      <div class="hotkey-bar" aria-label="快捷键速查">
+        <span class="hk-title">⌨️ 快捷键</span>
+        <span class="hk" data-hotkey="1"><kbd>Alt+1</kbd>复制下一条结果</span>
+        <span class="hk" data-hotkey="2"><kbd>Alt+2</kbd>复制当前条正文</span>
+        <span class="hk" data-hotkey="3"><kbd>Alt+3</kbd>复制队列当前项</span>
+        <span class="hk" data-hotkey="4"><kbd>Alt+4</kbd>队列回退一项</span>
+        <span class="hk" data-hotkey="5"><kbd>Alt+5</kbd>队列重置</span>
+      </div>
+      <div class="batch-bar">
+        <button class="batch-gen" id="batchGenerate" type="button">⚡ 一次生成全部</button>
+        <button class="batch-queue" id="batchToQueue" type="button">📥 导出到剪贴板队列</button>
+        <button class="batch-next" id="batchCopyNext" type="button" disabled>复制下一条</button>
+        <button class="batch-dl" id="batchDownload" type="button" disabled>下载全部结果 .txt</button>
+        <span class="batch-progress" id="batchProgress"></span>
+        <button class="small-btn" id="batchResetProgress" type="button" hidden>重置已复制进度</button>
+      </div>
+      <div class="batch-status" id="batchStatus" role="status" aria-live="polite">填好模板、查找内容和名称列表后，点「一次生成全部」。生成后可用「复制下一条」按顺序逐条复制。</div>
+      <div class="batch-cards" id="batchCards"></div>
+    </section>
+
+    <!-- 3 回收 + 4 当前条 -->
+    <div class="duo">
+      <section class="panel" id="sec-recycle" aria-label="回收流水线">
+        <div class="panel-head"><span class="panel-title">回收流水线<span class="batch-tag" title="还没开发">Beta</span></span></div>
+        <p class="doubao-steps">循环三步：<b>①</b> 按 <b>Alt+1</b> 复制一条结果，粘到生成工具发送；<b>②</b> 生成后复制整篇文章，切回来点回收框粘贴；<b>③</b> 文章<b>自动对号</b>存到对应卡片，<b>下一条未回收的结果自动复制好</b>，切回去粘贴发送，如此循环。多窗口并行、乱序回收也不怕。</p>
+        <div class="doubao-progress" aria-live="polite">
+          <span>已回收 <b id="doubaoDone">0 / 0</b></span>
+          <span>等待回收：<span class="cur" id="doubaoCurrent">还没生成</span></span>
+          <span>还剩 <b id="doubaoLeft">0</b> 条</span>
+          <span class="doubao-bar" aria-hidden="true"><span class="doubao-bar-fill" id="doubaoBarFill" style="display:block"></span></span>
+        </div>
+        <div class="doubao-label">
+          <label for="doubaoRecovery">回收结果（粘贴文章，自动对号保存并复制下一条）</label>
+          <label>当前序号
+            <select id="doubaoCurrentSelect" disabled aria-label="当前等待回收的序号"></select>
+          </label>
+        </div>
+        <textarea id="doubaoRecovery" placeholder="文章生成完，复制整篇，切回来点这里，再按 Ctrl+V 粘贴即可。&#10;粘贴后自动识别文章是本批哪一条、存到对应卡片，并把下一条未回收的结果复制到剪贴板。"></textarea>
+        <div class="doubao-confirm" id="doubaoConfirm" hidden role="alertdialog" aria-live="assertive">
+          <div class="msg" id="doubaoConfirmMsg"></div>
+          <div class="doubao-pick" id="doubaoPickRow" hidden></div>
+          <div class="row">
+            <button type="button" class="yes" id="doubaoConfirmYes">确认</button>
+            <button type="button" class="no" id="doubaoConfirmNo">取消</button>
+          </div>
+        </div>
+        <div class="doubao-actions">
+          <button type="button" class="batch-next" id="doubaoCopyCurrent" disabled>复制当前条结果</button>
+          <button type="button" class="small-btn" id="doubaoSaveManual">保存回收框内容并复制下一条</button>
+          <button type="button" class="small-btn" id="doubaoExport" disabled>导出 Word（备用）</button>
+          <button type="button" class="small-btn" id="doubaoClearRecovered" hidden>清空已回收文章</button>
+        </div>
+        <div class="doubao-status" id="doubaoStatus" role="status" aria-live="polite">先在上面生成全部结果，再按 Alt+1 或点「复制下一条」开始第一条。</div>
+      </section>
+
+      <section class="panel" id="sec-current" aria-label="当前条标题正文">
+        <div class="publish" id="curPanel">
+          <div class="panel-head"><span class="panel-title">当前条<span class="batch-tag" title="还没开发">Beta</span></span></div>
+          <p class="publish-steps">回收好的文章逐条用：点「复制标题」、按 <b>Alt+2</b> 复制正文（不含标题行），用完点「标记完成」，自动跳下一条并复制好它的标题。</p>
+          <div class="publish-progress" aria-live="polite">
+            <span class="publish-chip" id="curChipRecovered">已回收 <b>0</b> 篇</span>
+            <span class="publish-chip active" id="curChipDone">已完成 <b>0 / 0</b></span>
+          </div>
+          <div class="publish-current">
+            <div class="publish-cur-head">
+              <span class="publish-cur-seq" id="curSeq">当前</span>
+              <span class="publish-cur-name" id="curName">还没有回收文章</span>
+              <span class="publish-cur-state" id="curState">先走回收流水线</span>
+            </div>
+            <div class="publish-label">
+              <label for="curTitleInput">标题（自动取文章首行，可改）</label>
+              <label>跳到指定条
+                <select id="curSelect" disabled aria-label="选择当前条"></select>
+              </label>
+            </div>
+            <input id="curTitleInput" type="text" placeholder="回收文章后这里自动出现标题" autocomplete="off" disabled />
+            <div class="publish-label" style="margin-top:13px"><span>正文预览（复制时不含标题行）</span><span class="meta" id="curBodyMeta"></span></div>
+            <p class="publish-body" id="curBodyPreview">回收文章后，这里显示当前条的正文。</p>
+            <div class="publish-actions">
+              <button type="button" class="publish-copy" id="curCopyTitle" disabled>复制标题</button>
+              <button type="button" class="publish-copy" id="curCopyBody" disabled>复制正文 Alt+2</button>
+              <button type="button" class="publish-mark" id="curMarkNext" disabled>标记完成，复制下一条标题</button>
+            </div>
+            <div class="precheck">
+              <button type="button" class="precheck-btn" id="precheckBtn">🔍 结果检查整批（防错位/重复/套话）</button>
+              <div class="precheck-report" id="precheckReport" aria-live="polite"></div>
+            </div>
+            <div class="publish-status" id="curStatus" role="status" aria-live="polite">回收到文章后，这里自动定位到第一条待处理的。</div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- 5 剪贴板队列 -->
+    <section class="panel" id="sec-queue" aria-label="剪贴板队列">
+      <div class="queue" id="queuePanel">
+        <div class="panel-head"><span class="panel-title">剪贴板队列<span class="batch-tag" title="还没开发">Beta</span></span></div>
+        <p class="queue-steps">把一堆文字加进队列，按 <b>Alt+3</b> 逐项复制、切到目标软件粘贴、再切回来按 Alt+3 复制下一项。粘错了 <b>Alt+4</b> 回退，<b>Alt+5</b> 重置。点「<b>导出队列给桌面助手</b>」写出 <b>queue.txt</b>（第一次选桌面文件，之后直接覆盖），助手自动加载，鼠标后键逐条粘贴。</p>
+        <div class="queue-progress" aria-live="polite">
+          <span>队列 <b id="queueProgressText">0 / 0</b></span>
+          <span>当前项：<b id="queueCurrentText">队列是空的</b></span>
+          <span>还剩 <b id="queueLeftText">0</b> 项</span>
+          <span class="queue-bar" aria-hidden="true"><span class="queue-bar-fill" id="queueBarFill" style="display:block"></span></span>
+        </div>
+        <textarea id="queueInput" placeholder="把一大段文字粘贴到这里，选好拆分方式，点「拆分加入队列」。&#10;也可以直接把全部批量结果、或全部已回收文章一键加入队列。"></textarea>
+        <div class="queue-actions">
+          <label>拆分方式
+            <select id="queueSplitMode" aria-label="队列拆分方式">
+              <option value="blank">按空行拆分</option>
+              <option value="line">按行拆分</option>
+              <option value="dash">按 --- 分隔线拆分</option>
+            </select>
+          </label>
+          <button type="button" class="queue-add" id="queueAddBtn">拆分加入队列</button>
+          <button type="button" class="small-btn" id="queueAddResultsBtn">把全部批量结果加入队列</button>
+          <button type="button" class="small-btn" id="queueAddRecoveredBtn">把全部已回收文章加入队列</button>
+          <button type="button" class="small-btn" id="queueClearBtn">清空队列</button>
+        </div>
+        <div class="queue-confirm" id="queueConfirm" hidden role="alertdialog" aria-live="assertive">
+          <div id="queueConfirmMsg"></div>
+          <div class="row">
+            <button type="button" class="yes" id="queueConfirmYes">确认清空队列</button>
+            <button type="button" class="no" id="queueConfirmNo">取消</button>
+          </div>
+        </div>
+        <div class="queue-actions">
+          <button type="button" class="queue-copy" id="queueCopyBtn" disabled>复制队列当前项并前进 Alt+3</button>
+          <button type="button" class="small-btn" id="queueBackBtn" disabled>回退一项并复制 Alt+4</button>
+          <button type="button" class="small-btn" id="queueResetBtn" disabled>重置队列进度 Alt+5</button>
+          <button type="button" class="queue-add" id="queueExportBtn">导出队列给桌面助手</button>
+        </div>
+        <div class="queue-status" id="queueStatus" role="status" aria-live="polite">队列还是空的：粘贴一大段文字拆分加入，或把批量结果 / 已回收文章一键加入，然后按 Alt+3 逐项复制。</div>
+        <div class="queue-list" id="queueList"></div>
+      </div>
+    </section>
+
+    <!-- 6 字数统计 -->
+    <section class="panel" id="sec-stats" aria-label="字数统计与快速整理小工具">
+      <div class="tools-head">
+        <div>
+          <div class="panel-title">字数统计</div>
+          <p class="panel-sub" style="margin-bottom:0">随输入实时更新，原文和替换结果都能看。</p>
+        </div>
+        <div class="seg" role="group" aria-label="统计对象">
+          <button type="button" id="statSrcInput" aria-pressed="true">原文</button>
+          <button type="button" id="statSrcResult" aria-pressed="false">替换结果</button>
+        </div>
+      </div>
+      <div class="stat-grid">
+        <div class="stat hero"><div class="num" id="stTotal">0</div><div class="cap">总字数（含标点空格）</div></div>
+        <div class="stat"><div class="num" id="stNoSpace">0</div><div class="cap">不含空白</div></div>
+        <div class="stat"><div class="num" id="stHan">0</div><div class="cap">汉字</div></div>
+        <div class="stat"><div class="num" id="stWords">0</div><div class="cap">英文单词</div></div>
+        <div class="stat"><div class="num" id="stDigits">0</div><div class="cap">数字</div></div>
+        <div class="stat"><div class="num" id="stPunct">0</div><div class="cap">标点符号</div></div>
+        <div class="stat"><div class="num" id="stLines">0</div><div class="cap">行数 · <span id="stParas">0</span> 段 · <span id="stSentences">0</span> 句</div></div>
+        <div class="stat"><div class="num" id="stRead">0<small>秒</small></div><div class="cap">预计阅读时长</div></div>
+      </div>
+      <div class="tools-foot">
+        <span class="diff-chip" id="diffChip">替换结果生成后，这里显示字数变化</span>
+      </div>
+      <div class="tidy">
+        <div class="tidy-head">
+          <span class="tidy-title">快速整理原文</span>
+          <span class="tidy-note">点一下直接改原文，改完照常自动替换、自动复制</span>
+        </div>
+        <div class="tidy-btns">
+          <button type="button" class="tidy-btn" data-tidy="trim">去首尾空白</button>
+          <button type="button" class="tidy-btn" data-tidy="blank">合并多余空行</button>
+          <button type="button" class="tidy-btn" data-tidy="spaces">去掉空格</button>
+          <button type="button" class="tidy-btn" data-tidy="half">全角转半角</button>
+          <button type="button" class="tidy-btn" data-tidy="upper">英文大写</button>
+          <button type="button" class="tidy-btn" data-tidy="lower">英文小写</button>
+          <button type="button" class="tidy-btn" data-tidy="title">英文首字母大写</button>
+          <button type="button" class="tidy-btn undo" id="tidyUndo" disabled>↩ 撤销整理</button>
+        </div>
+      </div>
+    </section>
+
+    <p class="foot-note">🐸 文本替换新版 · 离线单文件 · 数据只存在这台电脑</p>
+  </main>
+</div>
+
+<script>
+(function(){
+  var inputEl = document.getElementById('inputText');
+  var findEl = document.getElementById('findText');
+  var replaceEl = document.getElementById('replaceText');
+  var resultEl = document.getElementById('resultText');
+  var inputMeta = document.getElementById('inputMeta');
+  var resultMeta = document.getElementById('resultMeta');
+  var replaceMeta = document.getElementById('replaceMeta');
+  var matchHint = document.getElementById('matchHint');
+  var clearBtn = document.getElementById('clearBtn');
+  var swapBtn = document.getElementById('swapBtn');
+  var caseToggle = document.getElementById('caseToggle');
+  var useAsInputBtn = document.getElementById('useAsInputBtn');
+  var autoBar = document.getElementById('autoBar');
+  var autoStatus = document.getElementById('autoStatus');
+  var pasteBtn = document.getElementById('pasteBtn');
+  var executeBtn = document.getElementById('executeBtn');
+  var copyResultBtn = document.getElementById('copyResultBtn');
+  var replaceBadge = document.getElementById('replaceBadge');
+  var sumCount = document.getElementById('sumCount');
+  var sumChars = document.getElementById('sumChars');
+  var sumLines = document.getElementById('sumLines');
+  var sumTime = document.getElementById('sumTime');
+  var lastDurationMs = 0;
+
+  var caseSensitive = false;
+  var lastReplaceCount = null;
+  var lastCopiedText = null;   // 最近一次成功复制到剪贴板的结果，避免重复复制同一份
+  var autoTimer = null;
+  var copySeq = 0;             // 只认最后一次复制的结果，旧的异步回调作废
+  var pendingRes = null;       // 最新一份还没确认复制成功的结果，失焦/切后台时立即补复制
+  var replaceReady = false;    // 复制完成后「替换为」处于待覆写状态（变蓝+全选）
+  var composing = false;       // 拼音等输入法组字中：先不自动复制、不抢焦点
+  var AUTO_DELAY_MS = 150;     // 手动打字只等约 150ms 就复制；粘贴则不等、立即复制
+
+  function escapeRegExp(s){
+    return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+  function escapeHtml(s){
+    return s.replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; });
+  }
+  function countMatches(text, find){
+    if(!text || !find) return 0;
+    if(caseSensitive){
+      var c=0, idx=0;
+      while(true){ idx = text.indexOf(find, idx); if(idx===-1) break; c++; idx += Math.max(1, find.length); }
+      return c;
+    } else {
+      var re = new RegExp(escapeRegExp(find), 'gi');
+      var m = text.match(re);
+      return m ? m.length : 0;
+    }
+  }
+  function doReplace(text, find, repl){
+    var count = countMatches(text, find);
+    var out;
+    if(caseSensitive){
+      out = text.split(find).join(repl);
+    } else {
+      var re = new RegExp(escapeRegExp(find), 'gi');
+      // Use function to avoid $ pattern substitution in replacement
+      out = text.replace(re, function(){ return repl; });
+    }
+    return {text:out, count:count};
+  }
+  // Resolves true only when the copy actually succeeded.
+  function copyToClipboard(text){
+    function fallback(){
+      // 临时文本框会抢走焦点和光标，先记下用户正在输入的位置，复制完还回去，
+      // 这样复制之后输入界面不会“断掉”，随时可以继续打字。
+      var prevActive = document.activeElement;
+      var prevStart = null, prevEnd = null;
+      try {
+        if(prevActive && typeof prevActive.selectionStart === 'number'){
+          prevStart = prevActive.selectionStart;
+          prevEnd = prevActive.selectionEnd;
+        }
+      } catch(e){}
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly','');
+      ta.style.position = 'fixed';
+      ta.style.top = '-9999px';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch(e){ ok = false; }
+      document.body.removeChild(ta);
+      if(prevActive && prevActive !== document.body && document.contains(prevActive)){
+        try { prevActive.focus({preventScroll:true}); } catch(e){ prevActive.focus(); }
+        if(prevStart !== null){
+          try { prevActive.setSelectionRange(prevStart, prevEnd); } catch(e){}
+        }
+      }
+      return ok;
+    }
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      return navigator.clipboard.writeText(text).then(function(){ return true; }, function(){ return fallback(); });
+    }
+    return Promise.resolve(fallback());
+  }
+  function setStatus(msg, state){
+    autoStatus.textContent = msg;
+    autoBar.className = 'auto-bar' + (state ? ' ' + state : '');
+  }
+  // 把「替换为」切到全选待输入（剪切）状态：内容整段选中，直接打字就覆盖成新的，
+  // 也可以直接剪切/删除，不用先手动清空。
+  function selectReplaceAll(){
+    try { replaceEl.focus({preventScroll:true}); } catch(e){ replaceEl.focus(); }
+    try { replaceEl.setSelectionRange(0, replaceEl.value.length); }
+    catch(e){ replaceEl.select(); }
+  }
+  // 一轮自动替换/复制结束后调用：焦点回到「替换为」，整栏变蓝并全选，
+  // 进入待覆写状态。覆写不只靠系统选区（点一下栏位选区就会被取消，
+  // 粘贴就变成插入），下面的 paste / beforeinput / 组字拦截会保证
+  // 打字和粘贴都整段覆盖旧内容。
+  function markReplaceReady(){
+    replaceReady = true;
+    replaceEl.classList.add('ready');
+    selectReplaceAll();
+    // 有些浏览器会在焦点切换后把选区收掉，稍后再补选一次
+    setTimeout(function(){
+      if(replaceReady && document.activeElement === replaceEl) selectReplaceAll();
+    }, 60);
+  }
+  function clearReplaceReady(){
+    replaceReady = false;
+    replaceEl.classList.remove('ready');
+  }
+  // 把「替换为」整段换成新内容（覆写），光标落到末尾，随后自动替换+复制
+  function overwriteReplace(value){
+    clearReplaceReady();
+    replaceEl.value = value;
+    try { replaceEl.focus({preventScroll:true}); } catch(e){ replaceEl.focus(); }
+    try { replaceEl.setSelectionRange(value.length, value.length); } catch(e){}
+    scheduleAutoCopy();
+  }
+  // 粘贴专用覆写：同步算出结果并立刻发起复制，不等 150ms 防抖。
+  // 整个过程都在 paste 事件内完成，复制用的是粘贴这个手势，最稳。
+  function overwriteReplaceNow(value){
+    clearTimeout(autoTimer);
+    autoTimer = null;
+    clearReplaceReady();
+    replaceEl.value = value;
+    try { replaceEl.focus({preventScroll:true}); } catch(e){ replaceEl.focus(); }
+    try { replaceEl.setSelectionRange(value.length, value.length); } catch(e){}
+    copyImmediately(computeResult());
+  }
+  function refresh(){
+    var text = inputEl.value;
+    var find = findEl.value;
+    inputMeta.textContent = text.length + ' 字';
+    resultMeta.textContent = resultEl.value.length + ' 字';
+
+    var n = countMatches(text, find);
+    if(!find){
+      matchHint.textContent = '输入查找内容后，这里会显示能找到几处';
+    } else if(!text){
+      matchHint.textContent = '还没有原文';
+    } else if(n===0){
+      matchHint.innerHTML = '没有找到 “' + escapeHtml(find) + '”';
+    } else {
+      matchHint.innerHTML = '在原文中找到 <b style="color:var(--accent)">' + n + '</b> 处';
+    }
+    if(lastReplaceCount!==null){
+      replaceMeta.innerHTML = '已替换 <span class="highlight">' + lastReplaceCount + '</span> 处';
+    } else {
+      replaceMeta.textContent = '';
+    }
+    // 右栏徽章 + 替换统计框
+    replaceBadge.textContent = '已替换 ' + (lastReplaceCount || 0) + ' 处';
+    sumCount.textContent = lastReplaceCount || 0;
+    sumChars.textContent = resultEl.value.length;
+    sumLines.textContent = resultEl.value ? resultEl.value.split('\n').length : 0;
+    sumTime.textContent = (lastDurationMs < 1 ? lastDurationMs.toFixed(2) : Math.round(lastDurationMs)) + ' ms';
+    // 小工具的字数统计跟着一起刷新（定义在页面下方的小工具脚本里）
+    if(window.__updateStats) window.__updateStats();
+  }
+
+  // 算出当前结果并显示；原文或查找没填好时返回 null。
+  function computeResult(){
+    var text = inputEl.value, find = findEl.value, repl = replaceEl.value;
+    if(!text || !find){
+      resultEl.value = '';
+      lastReplaceCount = null;
+      lastDurationMs = 0;
+      refresh();
+      return null;
+    }
+    var t0 = (window.performance && performance.now) ? performance.now() : Date.now();
+    var res = doReplace(text, find, repl);
+    lastDurationMs = ((window.performance && performance.now) ? performance.now() : Date.now()) - t0;
+    resultEl.value = res.text;
+    lastReplaceCount = res.count;
+    refresh();
+    return res;
+  }
+
+  // 用户正在原文或「查找」里输入时，复制完成也不能把焦点抢回「替换为」
+  function editingElsewhere(){
+    return document.activeElement === findEl || document.activeElement === inputEl;
+  }
+  function isCopyable(res){ return !!res && res.count > 0 && !!res.text; }
+  function isCopyNeeded(res){ return isCopyable(res) && res.text !== lastCopiedText; }
+  function attemptCopy(res){
+    var seq = ++copySeq;
+    var snapshot = res.text;
+    pendingRes = res; // 确认成功前都算待复制，失焦时可补
+    setStatus('复制中… 正在把最新结果写入剪贴板，看到「✓ 已复制」再切走', 'waiting');
+    copyToClipboard(snapshot).then(function(ok){
+      if(seq !== copySeq) return; // 期间又改了内容，旧回调作废，以最新一次为准
+      // 不管复制成没成功，「替换为」都进入待覆写状态——
+      // 之前复制被浏览器拦下时全选根本不触发，覆写就无从谈起；
+      // 但用户正在别处输入时不抢焦点，蓝底状态保留，点回来照样覆写
+      var movedFocus = !editingElsewhere();
+      if(movedFocus) markReplaceReady();
+      if(ok){
+        lastCopiedText = snapshot;
+        if(pendingRes && pendingRes.text === snapshot) pendingRes = null;
+        setStatus(movedFocus
+          ? '✓ 已复制到剪贴板（替换了 ' + res.count + ' 处），可以放心切走；「替换为」已变蓝，直接打字或粘贴就能覆写成新的'
+          : '✓ 已复制到剪贴板（替换了 ' + res.count + ' 处），可以放心切走', 'ok');
+      } else {
+        pendingRes = res; // 没复制上，留着等失焦/点结果框时补复制
+        // 浏览器偶尔会拦剪贴板：不用找复制按钮，再改一下内容或点一下结果框就会自动重试
+        setStatus(movedFocus
+          ? '还没复制上：浏览器拦了一下，先别切走，再改一下内容或点一下结果框会自动重试；「替换为」已可直接覆写'
+          : '还没复制上：浏览器拦了一下，先别切走，点一下结果框会再自动重试', 'warn');
+      }
+    });
+  }
+  // 粘贴/立即执行时用：同步算好的结果不等防抖，立刻发起复制。
+  // 在 paste 事件里直接调用，复制请求还处在粘贴这个用户手势内，最不容易被浏览器拦。
+  function copyImmediately(res){
+    clearTimeout(autoTimer);
+    autoTimer = null;
+    if(!res){
+      pendingRes = null;
+      setStatus('全自动复制已开启，填好原文和查找内容后会自动复制', '');
+      return;
+    }
+    // 没有实际复制动作时，若焦点正在「替换为」，照样让它进入待覆写状态
+    function readyIfOnReplace(){
+      if(document.activeElement === replaceEl) markReplaceReady();
+    }
+    if(res.count === 0){
+      pendingRes = null;
+      readyIfOnReplace();
+      setStatus('没有找到要替换的内容，未复制', 'warn');
+      return;
+    }
+    if(!res.text){
+      pendingRes = null;
+      readyIfOnReplace();
+      setStatus('已替换 ' + res.count + ' 处，结果是空的，没有可复制的内容', 'warn');
+      return;
+    }
+    if(res.text === lastCopiedText){
+      pendingRes = null;
+      readyIfOnReplace();
+      setStatus('✓ 已复制到剪贴板（替换了 ' + res.count + ' 处），可以放心切走', 'ok');
+      return;
+    }
+    attemptCopy(res);
+  }
+  // 页面失焦、切到后台或关闭前：如果还有最新结果没复制上，立即补复制一次，
+  // 专门兜底「粘贴/打字完立刻切走」的手速场景。
+  function flushPendingCopy(){
+    if(composing) return;
+    if(!pendingRes) return;
+    var latest = computeResult();
+    if(!isCopyNeeded(latest)){ pendingRes = null; return; }
+    clearTimeout(autoTimer);
+    autoTimer = null;
+    attemptCopy(latest);
+  }
+  window.addEventListener('blur', flushPendingCopy);
+  window.addEventListener('pagehide', flushPendingCopy);
+  document.addEventListener('visibilitychange', function(){
+    if(document.hidden) flushPendingCopy();
+  });
+
+  // 全自动：手动打字停下约 150ms 就自动替换 + 自动复制，全程不用点按钮。
+  // 粘贴不走这里，走 paste 里的立即复制。
+  function scheduleAutoCopy(){
+    clearTimeout(autoTimer);
+    copySeq++; // 新输入一来，正在飞的旧复制回调立即作废，不能覆盖新结果的状态
+    var res = computeResult();
+    if(composing){
+      // 输入法组字中途不复制、不抢焦点，组字结束（compositionend）会再触发
+      if(isCopyNeeded(res)) pendingRes = res;
+      if(res) setStatus('复制中…', 'waiting');
+      return;
+    }
+    if(!res){
+      pendingRes = null;
+      setStatus('全自动复制已开启，填好原文和查找内容后会自动复制', '');
+      return;
+    }
+    // 下面几种情况没有复制动作，但停下输入后「替换为」同样要进入待覆写状态；
+    // 必须等停顿满 AUTO_DELAY 才变蓝，否则用户还在打字就会被下一字整段覆盖
+    function readyAfterPause(msg, state, msgElsewhere){
+      setStatus('复制中…', 'waiting');
+      autoTimer = setTimeout(function(){
+        autoTimer = null;
+        if(composing) return;
+        // 用户已经去原文或「查找」里输入了，就不把焦点抢回「替换为」
+        if(editingElsewhere()){
+          setStatus(msgElsewhere || msg, state);
+          return;
+        }
+        markReplaceReady();
+        setStatus(msg, state);
+      }, AUTO_DELAY_MS);
+    }
+    if(res.count === 0){
+      pendingRes = null;
+      readyAfterPause('没有找到要替换的内容，未复制；「替换为」已变蓝，可直接打字或粘贴覆写', 'warn',
+        '没有找到要替换的内容，未复制');
+      return;
+    }
+    if(!res.text){
+      pendingRes = null;
+      readyAfterPause('已替换 ' + res.count + ' 处，结果是空的，没有可复制的内容；「替换为」可直接覆写', 'warn',
+        '已替换 ' + res.count + ' 处，结果是空的，没有可复制的内容');
+      return;
+    }
+    if(res.text === lastCopiedText){
+      pendingRes = null;
+      // 结果和剪贴板里的一样，不用重复复制；「替换为」照样回到待覆写状态
+      readyAfterPause('✓ 已复制到剪贴板（替换了 ' + res.count + ' 处），可以放心切走；「替换为」已变蓝，直接打字或粘贴就能覆写成新的', 'ok',
+        '✓ 已复制到剪贴板（替换了 ' + res.count + ' 处），可以放心切走');
+      return;
+    }
+    pendingRes = res; // 记下待复制的最新结果，失焦/切后台时不等防抖立即补复制
+    setStatus('复制中… 正在准备最新结果，看到「✓ 已复制」再切走', 'waiting');
+    autoTimer = setTimeout(function(){
+      autoTimer = null;
+      // 复制前再算一次，确保复制的是最新内容
+      var latest = computeResult();
+      if(isCopyNeeded(latest)){
+        pendingRes = latest;
+        attemptCopy(latest);
+      } else {
+        pendingRes = null;
+      }
+    }, AUTO_DELAY_MS);
+  }
+
+  // 在「查找」里输入时不需要复制：只更新结果预览和找到几处，
+  // 不写剪贴板、不把焦点抢回「替换为」。之前排队等着的自动复制也一并取消，
+  // 进行中的复制回调作废，免得它完成后又把光标拽走。
+  // 想复制时改一下「替换为」，或点一下结果框，就会照常自动复制。
+  function previewOnly(){
+    clearTimeout(autoTimer);
+    autoTimer = null;
+    copySeq++;
+    pendingRes = null; // 在「查找」里改动不算待复制，失焦时也不要补复制
+    var res = computeResult();
+    if(composing) return; // 组字中途只更新预览，组字结束再定状态
+    if(!res){
+      setStatus('全自动复制已开启，填好原文和查找内容后会自动复制', '');
+    } else if(res.count === 0){
+      setStatus('没有找到要替换的内容，未复制', 'warn');
+    } else if(res.text && res.text === lastCopiedText){
+      setStatus('✓ 已复制到剪贴板（替换了 ' + res.count + ' 处），可以放心切走', 'ok');
+    } else {
+      setStatus('查找内容已更新，结果已预览，未复制；改一下「替换为」或点一下结果框就会自动复制', '');
+    }
+  }
+
+  inputEl.addEventListener('input', scheduleAutoCopy);
+  findEl.addEventListener('input', previewOnly);
+  replaceEl.addEventListener('input', function(){
+    // 已经开始输入新的替换内容，退出待覆写状态，正常编辑
+    clearReplaceReady();
+    scheduleAutoCopy();
+  });
+
+  // —— 覆写拦截：不依赖系统选区是否还在 ——
+  // 粘贴进「替换为」永远整段覆写旧内容（而不是插入/拼到后面），
+  // 不管栏位当时是不是待覆写状态、光标在哪。粘贴内容首尾空白一并去掉，
+  // 免得复制时带上的换行/空格混进替换结果。
+  replaceEl.addEventListener('paste', function(e){
+    e.preventDefault();
+    var text = '';
+    if(e.clipboardData) text = e.clipboardData.getData('text/plain') || e.clipboardData.getData('text') || '';
+    if(!text) return; // 剪贴板里没有文字（比如图片），不动现有内容
+    // 立即同步覆写+计算+发起复制，不等防抖，手速再快也不会丢
+    overwriteReplaceNow(text.trim());
+  });
+  // 拖拽文字进来同理，整段覆写并立即复制
+  replaceEl.addEventListener('drop', function(e){
+    e.preventDefault();
+    var text = e.dataTransfer ? (e.dataTransfer.getData('text/plain') || '') : '';
+    if(!text) return;
+    overwriteReplaceNow(text.trim());
+  });
+  // 原文框粘贴同理：同步把文字插到光标处，立刻算结果并复制，
+  // 粘贴完马上切走也不会因为防抖还没到而没复制上。
+  inputEl.addEventListener('paste', function(e){
+    var text = '';
+    if(e.clipboardData) text = e.clipboardData.getData('text/plain') || e.clipboardData.getData('text') || '';
+    if(!text) return; // 没有文字就走浏览器默认行为
+    e.preventDefault();
+    clearTimeout(autoTimer);
+    autoTimer = null;
+    var start = (typeof inputEl.selectionStart === 'number') ? inputEl.selectionStart : inputEl.value.length;
+    var end = (typeof inputEl.selectionEnd === 'number') ? inputEl.selectionEnd : start;
+    inputEl.value = inputEl.value.slice(0, start) + text + inputEl.value.slice(end);
+    var caret = start + text.length;
+    try { inputEl.setSelectionRange(caret, caret); } catch(err){}
+    copyImmediately(computeResult());
+  });
+  // 待覆写状态下打字/删除：第一个字就整段覆盖旧内容，
+  // 即使点按已经把系统选区收掉了也一样
+  replaceEl.addEventListener('beforeinput', function(e){
+    if(!replaceReady) return;
+    if(e.inputType === 'insertText' && e.data != null){
+      e.preventDefault();
+      overwriteReplace(e.data);
+    } else if(e.inputType && e.inputType.indexOf('delete') === 0){
+      e.preventDefault();
+      overwriteReplace('');
+    }
+    // insertFromPaste / insertFromDrop 由上面的 paste / drop 处理；
+    // 组字（insertCompositionText）由下面的 compositionstart 处理
+  });
+  // 拼音等输入法组字：待覆写状态下先清空旧内容，组字直接写进空栏，
+  // 不会拼到旧内容后面；组字期间不自动复制、不抢焦点，结束后再触发
+  replaceEl.addEventListener('compositionstart', function(){
+    composing = true;
+    clearTimeout(autoTimer);
+    if(replaceReady){
+      var fullySelected = replaceEl.selectionStart === 0 &&
+                          replaceEl.selectionEnd === replaceEl.value.length;
+      clearReplaceReady();
+      if(!fullySelected) replaceEl.value = '';
+      // 全选还在时系统自己会用组字覆盖选区，不用动手
+    }
+  });
+  replaceEl.addEventListener('compositionend', function(){
+    composing = false;
+    clearReplaceReady();
+    scheduleAutoCopy();
+  });
+  inputEl.addEventListener('compositionstart', function(){ composing = true; clearTimeout(autoTimer); });
+  inputEl.addEventListener('compositionend', function(){ composing = false; scheduleAutoCopy(); });
+  // 「查找」里组字结束也只更新预览，不复制
+  findEl.addEventListener('compositionstart', function(){ composing = true; clearTimeout(autoTimer); });
+  findEl.addEventListener('compositionend', function(){ composing = false; previewOnly(); });
+
+  // 复制完成后随时点回「替换为」，都会自动全选变蓝，直接打字/粘贴就覆写；
+  // 点按本身会把选区收成一个光标，所以 focus 和 click 之后都要补选
+  function reselectIfReady(){
+    if(!replaceReady) return;
+    setTimeout(function(){
+      if(replaceReady && document.activeElement === replaceEl) selectReplaceAll();
+    }, 0);
+  }
+  replaceEl.addEventListener('focus', reselectIfReady);
+  replaceEl.addEventListener('click', reselectIfReady);
+
+  // 点一下结果框也自动重试复制（比如上次被浏览器拦下时），仍然不用手动复制
+  resultEl.addEventListener('click', function(){
+    var res = computeResult();
+    if(res && res.count > 0 && res.text && res.text !== lastCopiedText){
+      clearTimeout(autoTimer);
+      autoTimer = null;
+      setStatus('复制中… 正在把最新结果写入剪贴板，看到「✓ 已复制」再切走', 'waiting');
+      attemptCopy(res);
+    }
+  });
+
+  // 左栏「粘贴」：把剪贴板文字填进原文，填完照常自动替换+复制；
+  // 浏览器不给读剪贴板时，引导用户在原文框里手动粘贴
+  pasteBtn.addEventListener('click', function(){
+    function denied(){
+      setStatus('浏览器没让直接读剪贴板，在原文框里按 Ctrl+V 或长按粘贴即可', 'warn');
+      inputEl.focus();
+    }
+    if(navigator.clipboard && navigator.clipboard.readText){
+      navigator.clipboard.readText().then(function(text){
+        if(!text){ setStatus('剪贴板里没有文字，先复制一段原文再点粘贴', 'warn'); return; }
+        inputEl.value = text;
+        copyImmediately(computeResult());
+      }, denied);
+    } else { denied(); }
+  });
+
+  // 「执行替换 / 复制结果」只是照截图摆的按钮：点了立即替换并复制，
+  // 不点也一样，停下输入后全自动完成
+  function executeNow(){
+    clearTimeout(autoTimer);
+    autoTimer = null;
+    var res = computeResult();
+    if(!res){ pendingRes = null; setStatus('先填好原文和查找内容，再执行替换', 'warn'); return; }
+    if(res.count === 0){ pendingRes = null; setStatus('没有找到要替换的内容，未复制', 'warn'); markReplaceReady(); return; }
+    if(!res.text){ pendingRes = null; setStatus('已替换 ' + res.count + ' 处，结果是空的，没有可复制的内容', 'warn'); markReplaceReady(); return; }
+    setStatus('复制中… 正在把最新结果写入剪贴板，看到「✓ 已复制」再切走', 'waiting');
+    attemptCopy(res);
+  }
+  executeBtn.addEventListener('click', executeNow);
+  copyResultBtn.addEventListener('click', executeNow);
+
+  clearBtn.addEventListener('click', function(){
+    clearTimeout(autoTimer);
+    autoTimer = null;
+    copySeq++;
+    pendingRes = null;
+    inputEl.value=''; findEl.value=''; replaceEl.value=''; resultEl.value='';
+    lastReplaceCount=null; lastCopiedText=null; lastDurationMs=0;
+    caseSensitive=false; caseToggle.checked=false;
+    clearReplaceReady();
+    refresh();
+    setStatus('全自动复制已开启，填好原文和查找内容后会自动复制', '');
+    inputEl.focus();
+  });
+
+  swapBtn.addEventListener('click', function(){
+    var a=findEl.value; findEl.value=replaceEl.value; replaceEl.value=a;
+    clearReplaceReady();
+    scheduleAutoCopy();
+    findEl.focus();
+  });
+
+  caseToggle.addEventListener('change', function(){
+    caseSensitive = caseToggle.checked;
+    scheduleAutoCopy();
+  });
+
+  useAsInputBtn.addEventListener('click', function(){
+    if(!resultEl.value){ setStatus('结果还是空的，没法继续替换', 'warn'); return; }
+    inputEl.value = resultEl.value;
+    scheduleAutoCopy();
+    inputEl.focus();
+  });
+
+  refresh();
+  // 每次打开网站，「替换为」自动标蓝进入待输入状态：焦点直接落在那一栏，
+  // 打字或粘贴就能填入，不用先点一下。手机上若键盘没自动弹出，点一下蓝栏即可，
+  // 蓝底和覆写状态都还在。
+  markReplaceReady();
+  setStatus('「替换为」已标蓝待输入，直接打字或粘贴就能填入；填好原文和查找后会自动复制', '');
+})();
+</script>
+<script>
+(function(){
+  // 毒鸡汤语料于 2026-12-18 联网抓取（api.shadiao.pro 毒鸡汤接口），
+  // 共 92 条不重复；每次打开页面自动随机生成一条，点「换一条」再抽新的。
+  // 只显示、不复制，不会干扰替换结果的自动复制到剪贴板。
+  var POOL = ["为了防止我这个月又乱花钱，我提前把钱，都花完了。", "你踢球受过最重的伤，是女友到球场给对手喂水！", "人生就是不公平的，慢慢习惯吧你", "生活不仅有眼前的苟且，还有远方的枸杞。", "穷只是暂时的，只要你努力，你会发现你慢慢就习惯了。", "能不生气就不要生气，能不骂人就不要骂人，能动手就直接动手。", "试着去了解那些你讨厌的人，你会发现，真是越看越讨厌。", "蠢也没那么可怕，毕竟水母没有脑子，也活了6亿年。", "这两天雨水多，下雨记得打伞，否则脑袋容易进水。", "进入长辈朋友圈，了解最新谣言。", "我丑，是为了降低画质提高性能，为什么我的人生还那么卡呢？", "以前我每天都会买彩票，终于有一天，我连彩票都买不起了。", "哪有什么来日方长，挥手便是人走茶凉。", "谁说金钱买不到时间，网管再续两个小时。", "你无法叫醒一个，不回你消息的人，但是红包能。", "睡觉睡到手抽筋，数钱数到自然醒。", "世上只有骗子是真心的，因为他是真心地在骗你。", "别人关心你飞得高不高，飞得累不累，而我只关心你翅膀好吃吗？", "糟糕的从来都不只是今天，还有你的以后。", "遇到困难的三个步骤，面对它 处理它，放弃它。", "遇到困难的时候暂时放一放，第二天的时候，就再也想不起来了。", "如果你愿意，一层一层一层地剥开我的心，你会发现我缺心眼。", "听说自从你得了神经病，整个人都精神多了。", "人生苦短，我又他妈懒", "在这个看脸的时代 不漂亮或许是种罪.", "只有多替领导背锅，领导才会把你，当成傻子啊。", "是好久不见，还是，视而不见。", "所谓成长，就是在听到波涛汹涌四个字，再也联想不到大海了。", "我不是那种，落井下石的人，我是直接把井封了。", "我这辈子没求过谁，只求过阴影部分面积。", "冰冻三尺非一日之寒，小腹三层非一日之馋。", "不要认为你被世界丢弃，只是世界没空搭理你。", "长的美与不美不重要，想的美才是真的美！", "小时候我常想，长大了是上北大还是清华，现在想想原来是我想多了。", "世界这么大，我想去看看，看看有没有塑料瓶。", "如果一个人秒回了你，那只能说明，他刚好在玩手机。", "老板说只要我们努力工作，明年他就可以换玛莎拉蒂了。", "猛的一看你不怎么样，仔细一看，还不如猛的一看。", "也许命运扼住你的咽喉，只是让你少吃两口。", "幸亏你去年没洗头，要不然你今年，炒菜连油都没有。", "女生何必勾心斗角互相攀比，反正几十年后，都要一起跳广场舞的。", "学过很多技能，到头来才发现，最有用的技能是——想开点！", "为什么家长只看分数？废话！难道他们看得懂题目？", "愚人节表白算什么，清明节表白才是王道，失败了还可以说是鬼附身了！", "别人的钱财，乃我的身外之物。", "什么都在涨价，就是人越来越贱。", "玩手机时间长要让眼睛休息，把视线投向窗外，想一想为什么自己这么穷。", "承诺就像放屁，当时惊天动地，过后苍白无力。", "爱笑的女孩运气不会太差，但是运气差的女孩，还能笑得出来吗？", "你喜欢我哪一点啊？我喜欢你离我远一点。", "世界那么大，能认识你，我觉得好不幸。", "世界上本没有鸡汤，鸡死了，便做成了鸡汤。", "我连名牌都不认识几个，有时候，别人在炫富我都不知道。", "别人都散发着恋爱的酸臭味，只有我，散发着单身狗独有的清香。", "穷，不是一种状态，而是一种常态。", "你虽然没有出过国，但是你每天都在倒时差。", "经历过一番苦难之后，别人是苦尽甘来，而你是苦竟刚来。", "时间会冲淡一切，唯独冲淡不了你没有男（女）朋友的事实(ಡωಡ)", "做好人没希望，做坏人不擅长。", "经过十年不断的努力和奋斗，我终于从懵懂无知的少年，变成了懵懂无知的青年。", "命只有一条，但要命的事，可不止一件。", "你要是过得好，我怎么能睡得着。", "生平最讨厌溜须拍马的人，和他们在一起，显得老子很不会做人。", "无论你二或不二，二就在那里，不三不四。", "我也曾青春逼人，可惜现在青春没了，就剩这么个逼人了。", "脱了衣服我是禽兽，穿上衣服，我是衣冠禽兽。", "生活费就像大姨妈，一个月来一次，几天就没了。", "听说你的城市下雨了，不知道你带伞没有，如果带了这雨就白下了。", "在出租车内疯狂放臭屁，可以极大的降低，司机带你绕路的概率。", "好想把房子卖了，去环游世界，可惜房东不同意。", "你有什么擅长的运动吗？「逃避现实」。", "人都需要努力的，努力过后你就会发现，你还真的是很普通。", "两个人吵架，打他是解决不了问题的，但是解气啊。", "你的爸爸必须十分努力，才能让你看起来毫不费力。", "我能想到最浪漫的事，就是看你一人慢慢变老。", "自古情深留不住，总是套路得人心。", "我没有去过你的城市，但我刷过你那的题。", "如果你喜欢一个女孩，就好好努力多挣钱，到时候多随点份子钱。", "我这人从来不记仇，一般有仇当场就报了。", "如果我有什么，让你不喜欢的地方，麻烦你自己克服一下。", "真正的勇士，敢于直面银行卡上的余额，敢于正视磅秤上的数字。", "车到山前必有雾，船到桥头自然沉。", "好看的皮囊你养不起，有趣的灵魂看不上你", "又到了一切矛盾，都能用「大过年的」四个字，解决的时候了。", "有时间多陪陪父母说话，尽管他们玩手机时根本听不见你说话", "我虽然不能来一场，说走就走的旅行，但我有一个说胖就胖的体质。", "每次临时抱佛脚的时候，佛总是给我一脚。", "我心中只有一轮明月，奈何夜空中繁星点点。", "面试的时候，他们叫你去聊聊，真的只是去聊聊。", "只要能用钱解决的事情，我一件都解决不了。", "你如果不够优秀，遇上了都不会拥有", "铁打的身子，磁铁打的床。"];
+  var textEl = document.getElementById('soupText');
+  var btn = document.getElementById('soupBtn');
+  var last = -1;
+  function pick(){
+    var i;
+    do { i = Math.floor(Math.random() * POOL.length); } while (POOL.length > 1 && i === last);
+    last = i;
+    return POOL[i];
+  }
+  function show(animate){
+    var next = pick();
+    if(!animate){ textEl.textContent = next; return; }
+    textEl.classList.add('fading');
+    setTimeout(function(){
+      textEl.textContent = next;
+      textEl.classList.remove('fading');
+    }, 180);
+  }
+  show(false);
+  btn.addEventListener('click', function(){ show(true); });
+})();
+</script>
+<script>
+(function(){
+  // —— 小工具：字数统计 + 快速整理 ——
+  // 统计对象可在「原文 / 替换结果」之间切换；整理按钮直接改原文，
+  // 改完派发 input 事件，照常走上面的自动替换 + 自动复制流程，并可撤销一步。
+  var inputEl = document.getElementById('inputText');
+  var resultEl = document.getElementById('resultText');
+  var srcInputBtn = document.getElementById('statSrcInput');
+  var srcResultBtn = document.getElementById('statSrcResult');
+  var undoBtn = document.getElementById('tidyUndo');
+  var diffChip = document.getElementById('diffChip');
+  var tidyBtns = Array.prototype.slice.call(document.querySelectorAll('[data-tidy]'));
+  var source = 'input';   // 'input' | 'result'
+  var undoText = null;    // 整理前的原文，撤销用
+
+  function $(id){ return document.getElementById(id); }
+  function count(re, text){ var m = text.match(re); return m ? m.length : 0; }
+  function totalChars(text){ return Array.from(text).length; }
+
+  function statsOf(text){
+    var han = count(/[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/g, text);
+    var words = count(/[A-Za-z]+(?:'[A-Za-z]+)?/g, text);
+    var sentences = count(/[。！？!?…]+/g, text);
+    if(sentences === 0 && text.trim()) sentences = 1;
+    return {
+      total: totalChars(text),
+      noSpace: totalChars(text.replace(/\s/g, '')),
+      han: han,
+      words: words,
+      digits: count(/[0-9０-９]/g, text),
+      punct: count(/[，。；：？！、…—·,.!?;:'"“”‘’()（）\[\]【】《》<>-]/g, text),
+      lines: text ? text.split('\n').length : 0,
+      paras: text.trim() ? text.split(/\n[ \t]*\n/).filter(function(p){ return p.trim(); }).length : 0,
+      sentences: sentences,
+      // 阅读时长：汉字+英文单词按每分钟 400 计
+      readSec: Math.round((han + words) / 400 * 60)
+    };
+  }
+
+  function updateStats(){
+    var text = source === 'result' ? resultEl.value : inputEl.value;
+    var s = statsOf(text);
+    $('stTotal').textContent = s.total;
+    $('stNoSpace').textContent = s.noSpace;
+    $('stHan').textContent = s.han;
+    $('stWords').textContent = s.words;
+    $('stDigits').textContent = s.digits;
+    $('stPunct').textContent = s.punct;
+    $('stLines').textContent = s.lines;
+    $('stParas').textContent = s.paras;
+    $('stSentences').textContent = s.sentences;
+    if(s.readSec < 60){
+      $('stRead').innerHTML = s.readSec + '<small>秒</small>';
+    } else {
+      var min = Math.floor(s.readSec / 60), sec = s.readSec % 60;
+      $('stRead').innerHTML = min + '<small>分</small>' + (sec ? sec + '<small>秒</small>' : '');
+    }
+    // 原文 → 结果的字数变化
+    if(resultEl.value){
+      var diff = totalChars(resultEl.value) - totalChars(inputEl.value);
+      diffChip.innerHTML = diff === 0
+        ? '替换前后字数相同（<b>' + totalChars(inputEl.value) + '</b> 字）'
+        : '替换后字数 <b>' + (diff > 0 ? '+' + diff : diff) + '</b>（原文 ' +
+          totalChars(inputEl.value) + ' → 结果 ' + totalChars(resultEl.value) + '）';
+    } else {
+      diffChip.textContent = '替换结果生成后，这里显示字数变化';
+    }
+    var hasInput = !!inputEl.value;
+    tidyBtns.forEach(function(b){ b.disabled = !hasInput; });
+    undoBtn.disabled = undoText === null;
+  }
+  window.__updateStats = updateStats;
+
+  function setSource(next){
+    source = next;
+    srcInputBtn.setAttribute('aria-pressed', next === 'input' ? 'true' : 'false');
+    srcResultBtn.setAttribute('aria-pressed', next === 'result' ? 'true' : 'false');
+    updateStats();
+  }
+  srcInputBtn.addEventListener('click', function(){ setSource('input'); });
+  srcResultBtn.addEventListener('click', function(){ setSource('result'); });
+
+  var PUNCT_MAP = {'。':'.','，':',','；':';','：':':','？':'?','！':'!','、':',',
+    '（':'(','）':')','【':'[','】':']','《':'<','》':'>','“':'"','”':'"','‘':"'",'’':"'"};
+  var TRANSFORMS = {
+    // 每行去首尾空白，整段再去首尾空行
+    trim: function(t){
+      return t.split('\n').map(function(l){ return l.trim(); }).join('\n').trim();
+    },
+    // 连续空行合并成一个空行，行尾空格一并清掉
+    blank: function(t){
+      return t.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n');
+    },
+    // 去掉空格和制表符，保留换行
+    spaces: function(t){ return t.replace(/[ \t　]+/g, ''); },
+    // 全角字母数字标点转半角
+    half: function(t){
+      return t.replace(/[！-～　]/g, function(c){
+        return c === '　' ? ' ' : String.fromCharCode(c.charCodeAt(0) - 0xFEE0);
+      }).replace(/[。；：？、（）【】《》“”‘’]/g, function(c){ return PUNCT_MAP[c] || c; });
+    },
+    upper: function(t){ return t.toUpperCase(); },
+    lower: function(t){ return t.toLowerCase(); },
+    title: function(t){
+      return t.toLowerCase().replace(/\b[a-z]/g, function(c){ return c.toUpperCase(); });
+    }
+  };
+
+  function applyToInput(next){
+    undoText = inputEl.value;
+    inputEl.value = next;
+    // 派发 input，触发自动替换 + 自动复制，和手动改原文完全一致
+    inputEl.dispatchEvent(new Event('input', {bubbles:true}));
+    updateStats();
+  }
+  tidyBtns.forEach(function(btn){
+    btn.addEventListener('click', function(){
+      var fn = TRANSFORMS[btn.getAttribute('data-tidy')];
+      if(!fn || !inputEl.value) return;
+      var next = fn(inputEl.value);
+      if(next === inputEl.value) return; // 没变化就不动，也不占撤销位
+      applyToInput(next);
+    });
+  });
+  undoBtn.addEventListener('click', function(){
+    if(undoText === null) return;
+    var back = undoText;
+    undoText = null;
+    inputEl.value = back;
+    inputEl.dispatchEvent(new Event('input', {bubbles:true}));
+    updateStats();
+  });
+
+  updateStats();
+})();
+</script>
+<script>
+(function(){
+  // —— 批量生成：模板（粘贴 / .txt / .docx 离线解析）+ 一列名称，一次生成全部 ——
+  // 结果一条一张独立卡片（第 1 条、第 2 条……），绝不拼成一大段；
+  // 每张卡片单独复制，复制的只是这一条的纯结果，不带序号和标题。
+  var inputEl = document.getElementById('inputText');
+  var findEl = document.getElementById('findText');
+  var caseToggle = document.getElementById('caseToggle');
+  var templateEl = document.getElementById('batchTemplate');
+  var namesEl = document.getElementById('batchNames');
+  var templateMeta = document.getElementById('batchTemplateMeta');
+  var namesMeta = document.getElementById('batchNamesMeta');
+  var findEcho = document.getElementById('batchFindEcho');
+  var caseEcho = document.getElementById('batchCaseEcho');
+  var statusEl = document.getElementById('batchStatus');
+  var cardsEl = document.getElementById('batchCards');
+  var genBtn = document.getElementById('batchGenerate');
+  var nextBtn = document.getElementById('batchCopyNext');
+  var dlBtn = document.getElementById('batchDownload');
+  var progressEl = document.getElementById('batchProgress');
+  var resetBtn = document.getElementById('batchResetProgress');
+  var fileEl = document.getElementById('batchFile');
+
+  var results = [];       // [{name, text, count, copied, recovered}]
+  var nextIdx = 0;        // 「复制下一条」流水线指针
+  var stale = false;      // 生成后模板/查找/名称又改过，结果已过期
+  // —— 回收流水线状态 ——
+  var recoveryEl = document.getElementById('doubaoRecovery');
+  var doubaoStatusEl = document.getElementById('doubaoStatus');
+  var doubaoDoneEl = document.getElementById('doubaoDone');
+  var doubaoCurrentEl = document.getElementById('doubaoCurrent');
+  var doubaoLeftEl = document.getElementById('doubaoLeft');
+  var doubaoBarFillEl = document.getElementById('doubaoBarFill');
+  var currentSelectEl = document.getElementById('doubaoCurrentSelect');
+  var copyCurrentBtn = document.getElementById('doubaoCopyCurrent');
+  var saveManualBtn = document.getElementById('doubaoSaveManual');
+  var exportBtn = document.getElementById('doubaoExport');
+  var clearRecoveredBtn = document.getElementById('doubaoClearRecovered');
+  var confirmEl = document.getElementById('doubaoConfirm');
+  var confirmMsgEl = document.getElementById('doubaoConfirmMsg');
+  var confirmYesBtn = document.getElementById('doubaoConfirmYes');
+  var pickRowEl = document.getElementById('doubaoPickRow');
+  var confirmNoBtn = document.getElementById('doubaoConfirmNo');
+  var currentIdx = 0;          // 当前等待回收的序号
+  var pendingConfirm = null;   // 待用户在页面内确认的动作（页面内确认框，不用浏览器弹窗）
+  // —— 当前条状态：回收文章逐条复制标题/正文，标记完成跳下一条 ——
+  var doneIdx = 0;   // 当前条序号
+  var curChipRecovered = document.getElementById('curChipRecovered');
+  var curChipDone = document.getElementById('curChipDone');
+  var curSeq = document.getElementById('curSeq');
+  var curName = document.getElementById('curName');
+  var curState = document.getElementById('curState');
+  var curSelectEl = document.getElementById('curSelect');
+  var curTitleInput = document.getElementById('curTitleInput');
+  var curBodyPreview = document.getElementById('curBodyPreview');
+  var curBodyMeta = document.getElementById('curBodyMeta');
+  var curCopyTitleBtn = document.getElementById('curCopyTitle');
+  var curCopyBodyBtn = document.getElementById('curCopyBody');
+  var curMarkNextBtn = document.getElementById('curMarkNext');
+  var curStatusEl = document.getElementById('curStatus');
+  function setCurStatus(msg, state){
+    curStatusEl.textContent = msg;
+    curStatusEl.className = 'publish-status' + (state ? ' ' + state : '');
+  }
+
+  function setStatus(msg, state){
+    statusEl.textContent = msg;
+    statusEl.className = 'batch-status' + (state ? ' ' + state : '');
+  }
+  function escapeRegExp(s){ return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+  function parseNames(){
+    return namesEl.value.split(/\r?\n/)
+      .map(function(l){ return l.trim(); })
+      .filter(function(l){ return l.length > 0; });
+  }
+  function refreshMeta(){
+    templateMeta.textContent = templateEl.value.length + ' 字' +
+      (templateEl.value ? '' : '（留空则用上方原文）');
+    namesMeta.textContent = '共 ' + parseNames().length + ' 条';
+    if(findEl.value){
+      findEcho.textContent = '「' + findEl.value + '」';
+      findEcho.className = '';
+    } else {
+      findEcho.textContent = '（还没填，先在上方填好要被替换的旧名称）';
+      findEcho.className = 'empty';
+    }
+    caseEcho.textContent = caseToggle.checked ? '（区分大小写）' : '';
+  }
+  function markStale(){
+    refreshMeta();
+    if(results.length && !stale){
+      stale = true;
+      setStatus('模板、查找内容或名称列表已改动，下面的结果是旧的，点「一次生成全部」重新生成。', 'warn');
+    }
+  }
+  templateEl.addEventListener('input', markStale);
+  namesEl.addEventListener('input', markStale);
+  findEl.addEventListener('input', markStale);
+  caseToggle.addEventListener('change', markStale);
+  inputEl.addEventListener('input', function(){ if(!templateEl.value) markStale(); else refreshMeta(); });
+
+  document.getElementById('batchUseInput').addEventListener('click', function(){
+    if(!inputEl.value){ setStatus('上方「原始文本」还是空的，先把模板粘贴到上方或直接粘贴到模板框。', 'warn'); return; }
+    templateEl.value = inputEl.value;
+    markStale();
+    setStatus('已把上方原文填为模板（' + templateEl.value.length + ' 字），再填名称列表就能生成。', 'ok');
+  });
+  document.getElementById('batchClearNames').addEventListener('click', function(){
+    namesEl.value = '';
+    markStale();
+    namesEl.focus();
+  });
+
+  // —— 复制（与单条模式同样的兜底办法，复制完把焦点还回去）——
+  function copyText(text){
+    function fallback(){
+      var prev = document.activeElement, s = null, e = null;
+      try { if(prev && typeof prev.selectionStart === 'number'){ s = prev.selectionStart; e = prev.selectionEnd; } } catch(err){}
+      var ta = document.createElement('textarea');
+      ta.value = text; ta.setAttribute('readonly','');
+      ta.style.position = 'fixed'; ta.style.top = '-9999px'; ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select(); ta.setSelectionRange(0, text.length);
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch(err){ ok = false; }
+      document.body.removeChild(ta);
+      if(prev && prev !== document.body && document.contains(prev)){
+        try { prev.focus({preventScroll:true}); } catch(err){ prev.focus(); }
+        if(s !== null){ try { prev.setSelectionRange(s, e); } catch(err){} }
+      }
+      return ok;
+    }
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      return navigator.clipboard.writeText(text).then(function(){ return true; }, function(){ return fallback(); });
+    }
+    return Promise.resolve(fallback());
+  }
+
+  // —— 生成 ——
+  function replaceAll(text, find, repl, caseSensitive){
+    var count = 0, out;
+    if(caseSensitive){
+      var idx = 0;
+      while(true){ idx = text.indexOf(find, idx); if(idx === -1) break; count++; idx += Math.max(1, find.length); }
+      out = text.split(find).join(repl);
+    } else {
+      var re = new RegExp(escapeRegExp(find), 'gi');
+      out = text.replace(re, function(){ count++; return repl; });
+    }
+    return {text: out, count: count};
+  }
+  function copiedCount(){
+    return results.filter(function(r){ return r.copied; }).length;
+  }
+  function refreshPipeline(){
+    // 指针跳过已复制的，指向下一条待复制
+    // 注意：这里不做任何 scrollIntoView —— 点「复制下一条」时保持当前界面位置不下滑，
+    // 用户可以停留在批量操作栏连续点击，不用每次往回滚动找按钮。
+    while(nextIdx < results.length && results[nextIdx].copied) nextIdx++;
+    var done = copiedCount();
+    progressEl.innerHTML = results.length
+      ? '已复制 <b>' + done + ' / ' + results.length + '</b>' : '';
+    resetBtn.hidden = !(results.length && done > 0);
+    if(!results.length){
+      nextBtn.disabled = true; nextBtn.textContent = '复制下一条';
+      dlBtn.disabled = true;
+    } else if(nextIdx >= results.length){
+      nextBtn.disabled = false;
+      nextBtn.textContent = '✓ 全部复制完了，点这里从头再来';
+      dlBtn.disabled = false;
+    } else {
+      nextBtn.disabled = false;
+      nextBtn.textContent = '复制下一条：第 ' + (nextIdx + 1) + ' 条「' + results[nextIdx].name + '」(Alt+1)';
+      dlBtn.disabled = false;
+    }
+    // 卡片状态：下一条高亮，已复制变绿打勾
+    Array.prototype.forEach.call(cardsEl.children, function(card, i){
+      card.classList.toggle('copied', !!results[i].copied);
+      card.classList.toggle('next', i === nextIdx && nextIdx < results.length);
+      var tag = card.querySelector('.batch-copied-tag');
+      if(tag) tag.textContent = results[i].copied ? '✓ 已复制' : (i === nextIdx ? '← 下一条复制这个' : '');
+      var btn = card.querySelector('.batch-copy');
+      if(btn) btn.textContent = results[i].copied ? '✓ 已复制，再复制一次' : '复制这一条';
+    });
+    // 不自动滚动到下一条卡片：保持当前滚动位置，界面不下滑
+    refreshDoubaoUI();
+  }
+  function copyOne(i, viaNext){
+    var r = results[i];
+    if(!r) return;
+    // 复制前记下当前滚动位置，复制完原样恢复 —— 保持当前界面不下滑、不跳动，
+    // 兜底剪贴板兜底复制时临时文本框/焦点还原可能引起的页面滚动。
+    var keepX = window.scrollX || window.pageXOffset || 0;
+    var keepY = window.scrollY || window.pageYOffset || 0;
+    copyText(r.text).then(function(ok){
+      if(window.scrollX !== keepX || window.scrollY !== keepY){
+        try { window.scrollTo(keepX, keepY); } catch(e){}
+      }
+      if(ok){
+        r.copied = true;
+        currentIdx = i;   // 这条结果复制出去后，回收默认对到这一条（自动对号优先）
+        if(viaNext) nextIdx = i + 1;
+        refreshPipeline();
+        if(window.scrollX !== keepX || window.scrollY !== keepY){
+          try { window.scrollTo(keepX, keepY); } catch(e){}
+        }
+        var done = copiedCount();
+        setStatus('✓ 第 ' + (i + 1) + ' 条「' + r.name + '」结果已复制（已复制 ' + done + ' / ' + results.length +
+          '）。Alt+Tab 切过去粘贴发送；生成后复制文章，切回来粘贴到回收框，自动对号存入，下一条未回收结果自动复制好。', 'ok');
+        setDoubaoStatus('第 ' + (i + 1) + ' 条「' + r.name + '」结果已在剪贴板里，Alt+Tab 切过去粘贴发送。生成后复制整篇文章，切回来粘贴到回收框即可。', 'ok');
+        focusRecovery();
+      } else {
+        setStatus('第 ' + (i + 1) + ' 条没复制上：浏览器拦了一下，再点一次「复制这一条」试试。', 'warn');
+      }
+    });
+  }
+  function renderCards(){
+    cardsEl.innerHTML = '';
+    results.forEach(function(r, i){
+      var card = document.createElement('article');
+      card.className = 'batch-card';
+      var head = document.createElement('div');
+      head.className = 'batch-card-head';
+      var seq = document.createElement('span');
+      seq.className = 'batch-seq';
+      seq.textContent = '第 ' + (i + 1) + ' 条';
+      var name = document.createElement('span');
+      name.className = 'batch-name';
+      name.textContent = r.name;
+      var cnt = document.createElement('span');
+      cnt.className = 'batch-count' + (r.count === 0 ? ' zero' : '');
+      cnt.textContent = r.count === 0 ? '没找到查找内容，未替换' : '替换 ' + r.count + ' 处';
+      var tag = document.createElement('span');
+      tag.className = 'batch-copied-tag';
+      head.appendChild(seq); head.appendChild(name); head.appendChild(cnt); head.appendChild(tag);
+
+      var preview = document.createElement('div');
+      preview.className = 'batch-preview';
+      var LIMIT = 500;
+      var truncated = r.text.length > LIMIT;
+      preview.textContent = truncated ? r.text.slice(0, LIMIT) + '…' : r.text;
+
+      var actions = document.createElement('div');
+      actions.className = 'batch-card-actions';
+      var copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'batch-copy';
+      copyBtn.textContent = '复制这一条';
+      copyBtn.addEventListener('click', function(){ copyOne(i, false); });
+      actions.appendChild(copyBtn);
+      if(truncated){
+        var expandBtn = document.createElement('button');
+        expandBtn.type = 'button';
+        expandBtn.className = 'small-btn';
+        expandBtn.textContent = '查看全文（' + r.text.length + ' 字）';
+        var expanded = false;
+        expandBtn.addEventListener('click', function(){
+          expanded = !expanded;
+          preview.textContent = expanded ? r.text : r.text.slice(0, LIMIT) + '…';
+          preview.classList.toggle('expanded', expanded);
+          expandBtn.textContent = expanded ? '收起预览' : '查看全文（' + r.text.length + ' 字）';
+        });
+        actions.appendChild(expandBtn);
+      }
+      card.appendChild(head); card.appendChild(preview); card.appendChild(actions);
+      card.appendChild(buildRecoveredSection(i));
+      card.appendChild(buildDoneSection(i));
+      cardsEl.appendChild(card);
+    });
+  }
+  genBtn.addEventListener('click', function(){
+    var template = templateEl.value || inputEl.value;
+    var find = findEl.value;
+    var names = parseNames();
+    if(!template){
+      setStatus('还没有模板：把模板粘贴到模板框，或上传 .txt / Word .docx，或先在上方填好原文。', 'warn');
+      templateEl.focus(); return;
+    }
+    if(!find){
+      setStatus('还没有查找内容：先在上方「查找内容」里填好模板里要被替换的旧名称。', 'warn');
+      findEl.focus(); findEl.scrollIntoView({block:'center', behavior:'smooth'}); return;
+    }
+    if(!names.length){
+      setStatus('名称列表是空的：把一列名称粘贴进来，一行一个。', 'warn');
+      namesEl.focus(); return;
+    }
+    if(names.length > 1000){
+      setStatus('名称有 ' + names.length + ' 条，太多了，一次最多生成 1000 条，分批来吧。', 'warn');
+      return;
+    }
+    var cs = caseToggle.checked;
+    results = names.map(function(name){
+      var r = replaceAll(template, find, name, cs);
+      return {name: name, text: r.text, count: r.count, copied: false, recovered: '',
+        publishTitle: '', titleEdited: false, done: false};
+    });
+    nextIdx = 0;
+    currentIdx = 0;
+    doneIdx = 0;
+    stale = false;
+    hideConfirm();
+    renderCards();
+    refreshPipeline();
+    var zero = results.filter(function(r){ return r.count === 0; }).length;
+    setStatus('✓ 已生成 ' + results.length + ' 条结果，一条一张卡片。按 Alt+1 复制第 1 条，文章粘贴回回收框会自动对号，下一条未回收结果自动复制好。' +
+      (zero ? '注意：有 ' + zero + ' 条没找到查找内容、没有替换，检查一下查找内容是否和模板里一致。' : ''), zero ? 'warn' : 'ok');
+    setDoubaoStatus('已生成 ' + results.length + ' 条。按 Alt+1 复制第 1 条「' +
+      results[0].name + '」结果，Alt+Tab 切过去粘贴发送；生成后切回来粘贴到回收框回收。', 'ok');
+    setCurStatus('已生成 ' + results.length + ' 条。回收到文章后，这里自动定位到第一条待处理的，点「复制标题」复制标题、Alt+2 复制正文、点「标记完成」完成。', '');
+    // 不自动下滑到卡片区：停留在操作栏，用户自己决定往下看
+  });
+  nextBtn.addEventListener('click', function(){
+    if(!results.length) return;
+    if(nextIdx >= results.length){
+      // 全部复制完后再点：重置进度，从第 1 条重新流水线复制
+      results.forEach(function(r){ r.copied = false; });
+      nextIdx = 0;
+      currentIdx = firstUnrecovered();
+      refreshPipeline();
+      setStatus('已复制进度已重置（已回收文章保留），点「复制下一条」从第 1 条重新开始。', '');
+      return;
+    }
+    copyOne(nextIdx, true);
+  });
+  resetBtn.addEventListener('click', function(){
+    results.forEach(function(r){ r.copied = false; });
+    nextIdx = 0;
+    currentIdx = firstUnrecovered();
+    refreshPipeline();
+    setStatus('已复制进度已重置（已回收文章保留），可以从第 1 条重新逐条复制。', '');
+  });
+  dlBtn.addEventListener('click', function(){
+    if(!results.length) return;
+    var sep = '==============================';
+    var body = results.map(function(r, i){
+      return sep + '\n【第 ' + (i + 1) + ' 条】' + r.name + '（替换 ' + r.count + ' 处）\n' + sep + '\n' + r.text;
+    }).join('\n\n\n') + '\n';
+    var blob = new Blob(['\ufeff' + body], {type:'text/plain;charset=utf-8'});
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = '批量替换结果_共' + results.length + '条.txt';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+    setStatus('✓ 已下载全部 ' + results.length + ' 条到一个 .txt 文件（每条有序号和名称标题隔开）。逐条粘贴还是用卡片上的「复制这一条」最方便。', 'ok');
+  });
+
+  // —— 上传模板：.txt 直接读；.docx 离线解压提取正文，零外部请求 ——
+  function decodeTxt(buf){
+    try { return new TextDecoder('utf-8', {fatal:true}).decode(buf); }
+    catch(e){
+      try { return new TextDecoder('gbk').decode(buf); }
+      catch(e2){ return new TextDecoder('utf-8').decode(buf); }
+    }
+  }
+  // docx 是 zip 包：读中央目录找到 word/document.xml，再用浏览器原生
+  // DecompressionStream 解压（deflate-raw），不引入任何外部库。
+  function extractDocxText(buf){
+    var view = new DataView(buf);
+    var bytes = new Uint8Array(buf);
+    function u16(o){ return view.getUint16(o, true); }
+    function u32(o){ return view.getUint32(o, true); }
+    // 从尾部找 End of Central Directory（签名 PK\x05\x06）
+    var eocd = -1;
+    var minPos = Math.max(0, bytes.length - 22 - 65536);
+    for(var i = bytes.length - 22; i >= minPos; i--){
+      if(u32(i) === 0x06054b50){ eocd = i; break; }
+    }
+    if(eocd < 0) throw new Error('不是有效的 .docx 文件');
+    var total = u16(eocd + 10);
+    var cdOffset = u32(eocd + 16);
+    var entry = null, pos = cdOffset;
+    var decoder = new TextDecoder('utf-8');
+    for(var n = 0; n < total && pos + 46 <= bytes.length; n++){
+      if(u32(pos) !== 0x02014b50) break;
+      var method = u16(pos + 10);
+      var compSize = u32(pos + 20);
+      var nameLen = u16(pos + 28), extraLen = u16(pos + 30), commentLen = u16(pos + 32);
+      var localOffset = u32(pos + 42);
+      var name = decoder.decode(bytes.subarray(pos + 46, pos + 46 + nameLen));
+      if(name === 'word/document.xml'){
+        entry = {method: method, compSize: compSize, localOffset: localOffset};
+        break;
+      }
+      pos += 46 + nameLen + extraLen + commentLen;
+    }
+    if(!entry) throw new Error('文档里没有正文（word/document.xml）');
+    var lo = entry.localOffset;
+    if(u32(lo) !== 0x04034b50) throw new Error('文档结构损坏');
+    var dataStart = lo + 30 + u16(lo + 26) + u16(lo + 28);
+    var comp = bytes.subarray(dataStart, dataStart + entry.compSize);
+    var xmlPromise;
+    if(entry.method === 0){
+      xmlPromise = Promise.resolve(decoder.decode(comp));
+    } else if(entry.method === 8){
+      if(typeof DecompressionStream === 'undefined'){
+        return Promise.reject(new Error('这个浏览器太旧，不支持离线解压 Word'));
+      }
+      var stream = new Blob([comp]).stream()
+        .pipeThrough(new DecompressionStream('deflate-raw'));
+      xmlPromise = new Response(stream).text();
+    } else {
+      return Promise.reject(new Error('不支持的压缩方式'));
+    }
+    return xmlPromise.then(function(xml){
+      var doc = new DOMParser().parseFromString(xml, 'text/xml');
+      if(doc.getElementsByTagName('parsererror').length) throw new Error('正文解析失败');
+      function local(el){ return el.localName || el.tagName.split(':').pop(); }
+      var paras = [];
+      var all = doc.getElementsByTagName('*');
+      for(var i = 0; i < all.length; i++){
+        if(local(all[i]) !== 'p') continue;
+        var line = '';
+        var nodes = all[i].getElementsByTagName('*');
+        for(var j = 0; j < nodes.length; j++){
+          var ln = local(nodes[j]);
+          if(ln === 't') line += nodes[j].textContent;
+          else if(ln === 'tab') line += '\t';
+          else if(ln === 'br' || ln === 'cr') line += '\n';
+        }
+        paras.push(line);
+      }
+      // 去掉首尾空段，段落之间保留换行
+      while(paras.length && !paras[0].trim()) paras.shift();
+      while(paras.length && !paras[paras.length - 1].trim()) paras.pop();
+      var text = paras.join('\n');
+      if(!text.trim()) throw new Error('文档正文是空的');
+      return text;
+    });
+  }
+  function loadFile(file){
+    if(!file) return;
+    var name = file.name || '';
+    var isDocx = /\.docx$/i.test(name);
+    var isTxt = /\.txt$/i.test(name) || (file.type && file.type.indexOf('text') === 0);
+    if(/\.doc$/i.test(name)){
+      setStatus('这是旧版 .doc，离线解析不了。请在 Word 里另存为 .docx 再上传，或者直接把模板文字复制粘贴到模板框。', 'warn');
+      return;
+    }
+    if(!isDocx && !isTxt){
+      setStatus('只支持 .txt 和 Word .docx 文件。其他格式请把文字复制粘贴到模板框。', 'warn');
+      return;
+    }
+    setStatus('正在读取「' + name + '」…', '');
+    file.arrayBuffer().then(function(buf){
+      if(isTxt) return decodeTxt(buf);
+      return extractDocxText(buf);
+    }).then(function(text){
+      templateEl.value = text;
+      markStale();
+      setStatus('✓ 已从「' + name + '」读入模板（' + text.length + ' 字），检查一下没问题，再填名称列表点「一次生成全部」。', 'ok');
+    }).catch(function(err){
+      setStatus('「' + name + '」解析失败（' + (err && err.message ? err.message : '未知原因') +
+        '）。可以改用粘贴文本：打开文档全选复制，粘贴到模板框即可。', 'warn');
+    });
+  }
+  document.getElementById('batchUploadTxt').addEventListener('click', function(){
+    fileEl.accept = '.txt,text/plain'; fileEl.click();
+  });
+  document.getElementById('batchUploadDocx').addEventListener('click', function(){
+    fileEl.accept = '.docx'; fileEl.click();
+  });
+  fileEl.addEventListener('change', function(){
+    loadFile(fileEl.files && fileEl.files[0]);
+    fileEl.value = '';
+  });
+  // 把文件直接拖到模板框上也能读
+  templateEl.addEventListener('dragover', function(e){ e.preventDefault(); });
+  templateEl.addEventListener('drop', function(e){
+    if(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length){
+      e.preventDefault();
+      loadFile(e.dataTransfer.files[0]);
+    }
+  });
+
+
+  // ================= 回收流水线 =================
+  // 循环：复制结果 -> 外部生成 -> 文章粘贴进回收框自动对号 -> 自动复制下一条未回收。
+  // 全程不滚动页面：所有 focus 都 preventScroll，复制前后恢复滚动位置。
+  function setDoubaoStatus(msg, state){
+    doubaoStatusEl.textContent = msg;
+    doubaoStatusEl.className = 'doubao-status' + (state ? ' ' + state : '');
+  }
+  function recoveredCount(){
+    return results.filter(function(r){ return !!r.recovered; }).length;
+  }
+  function firstUnrecovered(){
+    for(var i = 0; i < results.length; i++){ if(!results[i].recovered) return i; }
+    return 0;
+  }
+  // 未回收的最小序号（自动对号后复制下一条用这个，不顺延）；全部回收完返回 -1
+  function firstUnrecoveredIdx(){
+    for(var i = 0; i < results.length; i++){ if(!results[i].recovered) return i; }
+    return -1;
+  }
+  function focusRecovery(){
+    var x = window.scrollX || 0, y = window.scrollY || 0;
+    try { recoveryEl.focus({preventScroll:true}); } catch(e){ recoveryEl.focus(); }
+    if(window.scrollX !== x || window.scrollY !== y){ try { window.scrollTo(x, y); } catch(e){} }
+  }
+  function showConfirm(msg, yesLabel, action){
+    if(pickRowEl){ pickRowEl.hidden = true; pickRowEl.innerHTML = ''; }
+    confirmMsgEl.textContent = msg;
+    confirmYesBtn.textContent = yesLabel || '确认';
+    pendingConfirm = action;
+    confirmEl.hidden = false;
+    var x = window.scrollX || 0, y = window.scrollY || 0;
+    try { confirmYesBtn.focus({preventScroll:true}); } catch(e){}
+    if(window.scrollX !== x || window.scrollY !== y){ try { window.scrollTo(x, y); } catch(e){} }
+  }
+  function hideConfirm(){
+    confirmEl.hidden = true;
+    if(pickRowEl){ pickRowEl.hidden = true; pickRowEl.innerHTML = ''; }
+    pendingConfirm = null;
+  }
+  // 自动对号分不出主次/无命中：列候选按钮 + 全部序号下拉，用户点选存到哪一条
+  function showPickTarget(msg, candidates, text){
+    confirmMsgEl.textContent = msg;
+    confirmYesBtn.textContent = '存入下拉所选的这一条';
+    pickRowEl.innerHTML = '';
+    pickRowEl.hidden = false;
+    if(candidates.length){
+      var note = document.createElement('span');
+      note.className = 'pick-note';
+      note.textContent = '文中出现的名称（点一个直接存入）：';
+      pickRowEl.appendChild(note);
+      candidates.slice(0, 12).forEach(function(c){
+        var b = document.createElement('button');
+        b.type = 'button'; b.className = 'pick-btn';
+        b.textContent = '存到第 ' + (c.idx + 1) + ' 条「' + results[c.idx].name + '」' +
+          (results[c.idx].recovered ? '（已有文章，会提醒覆盖）' : '');
+        b.addEventListener('click', function(){ hideConfirm(); proceedSave(c.idx, text, false); });
+        pickRowEl.appendChild(b);
+      });
+    }
+    var sel = document.createElement('select');
+    sel.id = 'doubaoPickSelect';
+    sel.setAttribute('aria-label', '选择这篇文章存到哪一条');
+    results.forEach(function(r, i){
+      var o = document.createElement('option');
+      o.value = String(i);
+      o.textContent = '第 ' + (i + 1) + ' 条「' + r.name + '」' + (r.recovered ? ' ✓已回收' : '（未回收）');
+      sel.appendChild(o);
+    });
+    sel.value = String(candidates.length ? candidates[0].idx
+      : Math.min(Math.max(currentIdx, 0), results.length - 1));
+    pickRowEl.appendChild(sel);
+    pendingConfirm = function(){
+      var v = parseInt(sel.value, 10);
+      if(!isNaN(v) && results[v]) proceedSave(v, text, false);
+    };
+    confirmEl.hidden = false;
+    var x = window.scrollX || 0, y = window.scrollY || 0;
+    var firstBtn = pickRowEl.querySelector('.pick-btn') || sel;
+    try { firstBtn.focus({preventScroll:true}); } catch(e){}
+    if(window.scrollX !== x || window.scrollY !== y){ try { window.scrollTo(x, y); } catch(e){} }
+  }
+  confirmYesBtn.addEventListener('click', function(){
+    var action = pendingConfirm;
+    hideConfirm();
+    if(action) action();
+  });
+  confirmNoBtn.addEventListener('click', function(){
+    hideConfirm();
+    setDoubaoStatus('已取消，刚才的内容没有保存。回收框里的文字还留着，可以检查后重新保存，或清空重粘。', 'warn');
+    focusRecovery();
+  });
+
+  var lastSelectSig = '';
+  function refreshDoubaoUI(){
+    var total = results.length;
+    var done = recoveredCount();
+    if(currentIdx < 0) currentIdx = 0;
+    if(total && currentIdx >= total) currentIdx = total - 1;
+    doubaoDoneEl.textContent = done + ' / ' + total;
+    doubaoLeftEl.textContent = Math.max(0, total - done);
+    doubaoBarFillEl.style.width = total ? Math.round(done / total * 100) + '%' : '0%';
+    if(!total){
+      doubaoCurrentEl.textContent = '还没生成';
+    } else if(done >= total){
+      doubaoCurrentEl.textContent = '全部回收完成 ✓';
+    } else {
+      doubaoCurrentEl.textContent = '第 ' + (currentIdx + 1) + ' 条「' + results[currentIdx].name + '」' +
+        (results[currentIdx].recovered ? '（已有文章，再粘贴会覆盖）' : '');
+    }
+    // 当前序号下拉：只在条数/回收状态变化时重建，避免打断用户操作
+    var sig = total + '|' + results.map(function(r){ return r.recovered ? '1' : '0'; }).join('');
+    if(sig !== lastSelectSig){
+      lastSelectSig = sig;
+      currentSelectEl.innerHTML = '';
+      results.forEach(function(r, i){
+        var opt = document.createElement('option');
+        opt.value = String(i);
+        opt.textContent = '第 ' + (i + 1) + ' 条「' + r.name + '」' + (r.recovered ? ' ✓已回收' : '');
+        currentSelectEl.appendChild(opt);
+      });
+    }
+    currentSelectEl.disabled = !total;
+    if(total) currentSelectEl.value = String(currentIdx);
+    copyCurrentBtn.disabled = !total || done >= total;
+    copyCurrentBtn.textContent = total && done < total
+      ? '复制当前条结果：第 ' + (currentIdx + 1) + ' 条' : '复制当前条结果';
+    exportBtn.disabled = done === 0;
+    exportBtn.textContent = done
+      ? '导出 Word（备用，已回收 ' + done + ' 篇）' : '导出 Word（备用）';
+    clearRecoveredBtn.hidden = done === 0;
+    recoveryEl.classList.toggle('ready', !!total && done < total);
+    for(var i = 0; i < total; i++) refreshCardRecovered(i);
+    refreshCurrentUI();
+  }
+
+  // —— 卡片上的回收文章区：预览 / 查看修改 / 单独复制 ——
+  function buildRecoveredSection(i){
+    var wrap = document.createElement('div');
+    wrap.className = 'batch-rec';
+    var head = document.createElement('div');
+    head.className = 'batch-rec-head';
+    var tag = document.createElement('span');
+    tag.className = 'batch-rec-tag';
+    tag.textContent = '回收文章：未回收';
+    var copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'batch-copy-rec';
+    copyBtn.textContent = '复制回收文章';
+    copyBtn.disabled = true;
+    copyBtn.addEventListener('click', function(){
+      var r = results[i];
+      if(!r || !r.recovered) return;
+      var keepX = window.scrollX || 0, keepY = window.scrollY || 0;
+      copyText(r.recovered).then(function(ok){
+        if(window.scrollX !== keepX || window.scrollY !== keepY){ try { window.scrollTo(keepX, keepY); } catch(e){} }
+        if(ok){
+          copyBtn.textContent = '✓ 已复制文章';
+          setTimeout(function(){ copyBtn.textContent = '复制回收文章'; }, 2000);
+          setDoubaoStatus('✓ 第 ' + (i + 1) + ' 条「' + r.name + '」回收文章已复制（' + r.recovered.length + ' 字）。注意：剪贴板里现在是文章，不是下一条结果。', 'ok');
+        } else {
+          setDoubaoStatus('第 ' + (i + 1) + ' 条文章没复制上，浏览器拦了一下，再点一次试试。', 'warn');
+        }
+      });
+    });
+    var editBtn = document.createElement('button');
+    editBtn.type = 'button';
+    editBtn.className = 'small-btn batch-rec-edit';
+    editBtn.textContent = '手动填入回收文章';
+    var expandBtn = document.createElement('button');
+    expandBtn.type = 'button';
+    expandBtn.className = 'small-btn batch-rec-expand';
+    expandBtn.textContent = '查看回收全文';
+    expandBtn.hidden = true;
+    head.appendChild(tag); head.appendChild(copyBtn); head.appendChild(editBtn); head.appendChild(expandBtn);
+
+    var preview = document.createElement('div');
+    preview.className = 'batch-rec-preview';
+    preview.hidden = true;
+    expandBtn.addEventListener('click', function(){
+      var on = preview.classList.toggle('expanded');
+      var r = results[i];
+      if(r && r.recovered) preview.textContent = on ? r.recovered : previewText(r.recovered);
+      expandBtn.textContent = on ? '收起回收预览' : '查看回收全文';
+    });
+
+    var editor = document.createElement('textarea');
+    editor.className = 'batch-rec-editor';
+    editor.hidden = true;
+    editor.placeholder = '把生成的文章粘贴或修改到这里，点「保存修改」。';
+    var editActions = document.createElement('div');
+    editActions.className = 'batch-card-actions';
+    editActions.hidden = true;
+    var saveBtn = document.createElement('button');
+    saveBtn.type = 'button'; saveBtn.className = 'batch-copy-rec'; saveBtn.textContent = '保存修改';
+    var cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button'; cancelBtn.className = 'small-btn'; cancelBtn.textContent = '取消';
+    var clearBtn = document.createElement('button');
+    clearBtn.type = 'button'; clearBtn.className = 'small-btn'; clearBtn.textContent = '清除回收文章';
+    editActions.appendChild(saveBtn); editActions.appendChild(cancelBtn); editActions.appendChild(clearBtn);
+
+    function closeEditor(){
+      editor.hidden = true;
+      editActions.hidden = true;
+      clearBtn.textContent = '清除回收文章';
+      delete clearBtn.dataset.armed;
+    }
+    editBtn.addEventListener('click', function(){
+      if(editor.hidden){
+        editor.value = (results[i] && results[i].recovered) || '';
+        editor.hidden = false;
+        editActions.hidden = false;
+        var x = window.scrollX || 0, y = window.scrollY || 0;
+        try { editor.focus({preventScroll:true}); } catch(e){ editor.focus(); }
+        if(window.scrollX !== x || window.scrollY !== y){ try { window.scrollTo(x, y); } catch(e){} }
+      } else { closeEditor(); }
+    });
+    cancelBtn.addEventListener('click', closeEditor);
+    saveBtn.addEventListener('click', function(){
+      var text = editor.value.trim();
+      if(!text){
+        setDoubaoStatus('第 ' + (i + 1) + ' 条编辑框是空的，没有保存。要删掉已回收文章请点「清除回收文章」。', 'warn');
+        return;
+      }
+      results[i].recovered = text;
+      ensureDoneIdx();
+      closeEditor();
+      refreshPipeline();
+      setDoubaoStatus('✓ 第 ' + (i + 1) + ' 条「' + results[i].name + '」回收文章已保存（' + text.length +
+        ' 字）。这只是改卡片，没有动剪贴板；继续流水线请粘贴到回收框，或点「复制当前条结果」。', 'ok');
+    });
+    clearBtn.addEventListener('click', function(){
+      if(!results[i] || !results[i].recovered){ closeEditor(); return; }
+      if(!clearBtn.dataset.armed){
+        clearBtn.dataset.armed = '1';
+        clearBtn.textContent = '再点一次确认清除';
+        setTimeout(function(){
+          if(clearBtn.dataset.armed){ delete clearBtn.dataset.armed; clearBtn.textContent = '清除回收文章'; }
+        }, 3000);
+        return;
+      }
+      results[i].recovered = '';
+      results[i].publishTitle = '';
+      results[i].titleEdited = false;
+      results[i].done = false;
+      closeEditor();
+      if(recoveredCount() < results.length && results[currentIdx] && results[currentIdx].recovered){
+        currentIdx = firstUnrecovered();
+      }
+      refreshPipeline();
+      setDoubaoStatus('第 ' + (i + 1) + ' 条回收文章已清除，可以重新生成回收。', 'warn');
+    });
+
+    wrap.appendChild(head); wrap.appendChild(preview);
+    wrap.appendChild(editor); wrap.appendChild(editActions);
+    return wrap;
+  }
+  function previewText(text){
+    var LIMIT = 800;
+    return text.length > LIMIT ? text.slice(0, LIMIT) + '…' : text;
+  }
+  function refreshCardRecovered(i){
+    var card = cardsEl.children[i];
+    var r = results[i];
+    if(!card || !r) return;
+    var tag = card.querySelector('.batch-rec-tag');
+    var preview = card.querySelector('.batch-rec-preview');
+    var copyBtn = card.querySelector('.batch-copy-rec');
+    var editBtn = card.querySelector('.batch-rec-edit');
+    var expandBtn = card.querySelector('.batch-rec-expand');
+    if(!tag || !preview) return;
+    if(r.recovered){
+      tag.textContent = '回收文章：✓ 已回收 · ' + r.recovered.length + ' 字';
+      tag.classList.add('done');
+      if(!preview.classList.contains('expanded')) preview.textContent = previewText(r.recovered);
+      preview.hidden = false;
+      if(copyBtn) copyBtn.disabled = false;
+      if(editBtn) editBtn.textContent = '查看 / 修改回收文章';
+      if(expandBtn) expandBtn.hidden = r.recovered.length <= 800;
+    } else {
+      tag.textContent = '回收文章：未回收';
+      tag.classList.remove('done');
+      preview.textContent = '';
+      preview.hidden = true;
+      preview.classList.remove('expanded');
+      if(copyBtn) copyBtn.disabled = true;
+      if(editBtn) editBtn.textContent = '手动填入回收文章';
+      if(expandBtn){ expandBtn.hidden = true; expandBtn.textContent = '查看回收全文'; }
+    }
+  }
+
+  // ================= 当前条（标题 / 正文 / 标记完成） =================
+  // 回收文章逐条用：点按钮复制标题、Alt+2 复制正文、点按钮标记完成跳下一条。
+  function cleanArticleLine(line){
+    return String(line || '')
+      .replace(/^\s*#{1,6}\s+/, '')
+      .replace(/^\s*标题\s*[:：]\s*/, '')
+      .replace(/\*\*([^*]+)\*\*/g, '$1')
+      .replace(/__([^_]+)__/g, '$1')
+      .trim();
+  }
+  // 拆标题/正文：首行像标题就取首行作标题、正文去掉首行；用户改过的标题优先。
+  function splitArticle(r){
+    if(!r || !r.recovered) return {title: '', body: ''};
+    var lines = r.recovered.split(/\r?\n/);
+    var firstIdx = -1;
+    for(var i = 0; i < lines.length; i++){ if(lines[i].trim()){ firstIdx = i; break; } }
+    var first = firstIdx >= 0 ? cleanArticleLine(lines[firstIdx]) : '';
+    var firstIsTitle = first.length >= 4 && first.length <= 80 && !/[。；]$/.test(first);
+    var title = (r.titleEdited && r.publishTitle.trim())
+      ? r.publishTitle.trim()
+      : (firstIsTitle ? first : r.name);
+    var bodyLines = firstIsTitle ? lines.slice(firstIdx + 1) : lines;
+    var body = bodyLines.map(cleanArticleLine).join('\n')
+      .replace(/^\n+/, '').replace(/\n+$/, '').replace(/\n{3,}/g, '\n\n');
+    return {title: title, body: body};
+  }
+  function doneCount(){
+    return results.filter(function(r){ return !!r.done; }).length;
+  }
+  function curIdx(){
+    if(doneIdx < 0) doneIdx = 0;
+    if(results.length && doneIdx >= results.length) doneIdx = results.length - 1;
+    return doneIdx;
+  }
+  // 当前条还没回收时，自动定位到第一条已回收未完成的
+  function ensureDoneIdx(){
+    if(results[doneIdx] && results[doneIdx].recovered) return;
+    for(var i = 0; i < results.length; i++){
+      if(results[i].recovered && !results[i].done){ doneIdx = i; return; }
+    }
+    for(var j = 0; j < results.length; j++){
+      if(results[j].recovered){ doneIdx = j; return; }
+    }
+    doneIdx = 0;
+  }
+  var lastCurSelectSig = '';
+  function refreshCurrentUI(){
+    var total = results.length;
+    var recovered = recoveredCount();
+    curChipRecovered.innerHTML = '已回收 <b>' + recovered + '</b> 篇';
+    curChipDone.innerHTML = '已完成 <b>' + doneCount() + ' / ' + total + '</b>';
+    var sig = total + '|' + results.map(function(r){
+      return (r.recovered ? '1' : '0') + (r.done ? 'd' : '-');
+    }).join('');
+    if(sig !== lastCurSelectSig){
+      lastCurSelectSig = sig;
+      curSelectEl.innerHTML = '';
+      results.forEach(function(r, i){
+        var o = document.createElement('option');
+        o.value = String(i);
+        o.textContent = '第 ' + (i + 1) + ' 条「' + r.name + '」' +
+          (!r.recovered ? '（未回收）' : (r.done ? '（✓ 已完成）' : '（待处理）'));
+        curSelectEl.appendChild(o);
+      });
+    }
+    curSelectEl.disabled = !total;
+    var idx = curIdx();
+    var r = results[idx];
+    if(total) curSelectEl.value = String(idx);
+    if(!r){
+      curSeq.textContent = '当前';
+      curName.textContent = '还没有回收文章';
+      curState.textContent = '先走回收流水线';
+      curState.className = 'publish-cur-state';
+      if(document.activeElement !== curTitleInput) curTitleInput.value = '';
+      curTitleInput.disabled = true;
+      curBodyPreview.textContent = '回收文章后，这里显示当前条的正文。';
+      curBodyMeta.textContent = '';
+      curCopyTitleBtn.disabled = true;
+      curCopyBodyBtn.disabled = true;
+      curMarkNextBtn.disabled = true;
+    } else {
+      var parts = splitArticle(r);
+      curSeq.textContent = '第 ' + (idx + 1) + ' 条';
+      curName.textContent = r.name;
+      if(!r.recovered){
+        curState.textContent = '未回收，先生成并粘贴回收';
+        curState.className = 'publish-cur-state wait';
+      } else if(r.done){
+        curState.textContent = '✓ 已完成';
+        curState.className = 'publish-cur-state done';
+      } else {
+        curState.textContent = '待处理';
+        curState.className = 'publish-cur-state';
+      }
+      curTitleInput.disabled = !r.recovered;
+      if(document.activeElement !== curTitleInput) curTitleInput.value = parts.title;
+      curBodyPreview.textContent = !r.recovered
+        ? '这条还没回收：先复制结果去生成，再把文章粘贴到上面的回收框。'
+        : (parts.body || '（正文为空：这篇回收内容只有标题行，检查一下生成是否完整。）');
+      curBodyMeta.textContent = r.recovered
+        ? '标题 ' + parts.title.length + ' 字 · 正文 ' + parts.body.length + ' 字' : '';
+      curCopyTitleBtn.disabled = !r.recovered || !parts.title;
+      curCopyBodyBtn.disabled = !r.recovered || !parts.body;
+      curMarkNextBtn.disabled = !r.recovered;
+    }
+    Array.prototype.forEach.call(cardsEl.children, function(card, i){
+      var item = results[i];
+      if(!item) return;
+      card.classList.toggle('publish-current', i === idx && !!item.recovered);
+      var t = card.querySelector('.done-toggle');
+      if(t){
+        t.classList.toggle('sent', !!item.done);
+        t.textContent = item.done ? '✓ 已完成' : '标记完成';
+        t.setAttribute('aria-pressed', item.done ? 'true' : 'false');
+      }
+      var jump = card.querySelector('.pub-jump');
+      if(jump){
+        jump.disabled = !item.recovered;
+        jump.textContent = i === idx ? '当前条' : '设为当前条';
+      }
+    });
+  }
+  // 卡片上的完成开关 + 设为当前条
+  function buildDoneSection(i){
+    var wrap = document.createElement('div');
+    wrap.className = 'batch-pub';
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'pub-toggle done-toggle';
+    btn.setAttribute('aria-pressed', 'false');
+    btn.textContent = '标记完成';
+    btn.addEventListener('click', function(){
+      var r = results[i];
+      if(!r) return;
+      if(!r.done && !r.recovered){
+        setCurStatus('第 ' + (i + 1) + ' 条「' + r.name + '」还没回收，不能标记完成。先粘贴回收这条。', 'warn');
+        return;
+      }
+      r.done = !r.done;
+      refreshPipeline();
+      setCurStatus('第 ' + (i + 1) + ' 条「' + r.name + '」' +
+        (r.done ? '已标记为 ✓ 已完成' : '已改回未完成') +
+        '（已完成 ' + doneCount() + ' / ' + results.length + '）。', r.done ? 'ok' : 'warn');
+    });
+    wrap.appendChild(btn);
+    var jump = document.createElement('button');
+    jump.type = 'button';
+    jump.className = 'pub-jump';
+    jump.textContent = '设为当前条';
+    jump.disabled = true;
+    jump.addEventListener('click', function(){
+      var r = results[i];
+      if(!r || !r.recovered) return;
+      doneIdx = i;
+      refreshCurrentUI();
+      setCurStatus('当前条已设为第 ' + (i + 1) + ' 条「' + r.name +
+        '」：点「复制标题」复制标题、Alt+2 复制正文、点「标记完成」跳下一条。', 'ok');
+    });
+    wrap.appendChild(jump);
+    return wrap;
+  }
+  curSelectEl.addEventListener('change', function(){
+    var v = parseInt(curSelectEl.value, 10);
+    if(isNaN(v) || !results[v]) return;
+    doneIdx = v;
+    refreshCurrentUI();
+    var r = results[v];
+    setCurStatus('当前条已改成第 ' + (v + 1) + ' 条「' + r.name + '」' +
+      (r.recovered ? (r.done ? '（已完成，可重新复制标题正文）' : '（待处理）') : '（还没回收）') + '。', '');
+  });
+  curTitleInput.addEventListener('input', function(){
+    var r = results[curIdx()];
+    if(!r) return;
+    r.publishTitle = curTitleInput.value;
+    r.titleEdited = true;
+  });
+  function curCopy(text, what, idx, name){
+    var keepX = window.scrollX || 0, keepY = window.scrollY || 0;
+    return copyText(text).then(function(ok){
+      if(window.scrollX !== keepX || window.scrollY !== keepY){
+        try { window.scrollTo(keepX, keepY); } catch(e){}
+      }
+      if(ok){
+        setCurStatus('✓ 第 ' + (idx + 1) + ' 条「' + name + '」' + what + '已复制（' +
+          text.length + ' 字）。' +
+          (what === '标题' ? '粘贴使用后，回来按 Alt+2 复制正文。' : '粘贴使用后，回来点「标记完成」跳下一条。'), 'ok');
+      } else {
+        setCurStatus('第 ' + (idx + 1) + ' 条' + what + '没复制上：浏览器拦了一下，再按一次试试。', 'warn');
+      }
+      return ok;
+    });
+  }
+  curCopyTitleBtn.addEventListener('click', function(){
+    ensureDoneIdx(); refreshCurrentUI();
+    var idx = curIdx(), r = results[idx];
+    if(!r || !r.recovered){
+      setCurStatus('还没有可复制的标题：先回收至少一篇文章，当前条会自动定位过来。', 'warn');
+      return;
+    }
+    var title = curTitleInput.value.trim() || splitArticle(r).title;
+    if(!title){ setCurStatus('标题是空的，先在标题框里填好再复制。', 'warn'); return; }
+    r.publishTitle = title; r.titleEdited = true;
+    curCopy(title, '标题', idx, r.name);
+  });
+  curCopyBodyBtn.addEventListener('click', function(){
+    ensureDoneIdx(); refreshCurrentUI();
+    var idx = curIdx(), r = results[idx];
+    if(!r || !r.recovered){
+      setCurStatus('还没有可复制的正文：先回收至少一篇文章，当前条会自动定位过来。', 'warn');
+      return;
+    }
+    var body = splitArticle(r).body;
+    if(!body){ setCurStatus('正文是空的：这篇回收内容只有标题行，先检查生成是否完整。', 'warn'); return; }
+    curCopy(body, '正文', idx, r.name);
+  });
+  curMarkNextBtn.addEventListener('click', function(){
+    ensureDoneIdx(); refreshCurrentUI();
+    var idx = curIdx(), r = results[idx];
+    if(!r || !r.recovered){
+      setCurStatus('当前条还没回收，不能标记完成。先粘贴回收文章。', 'warn');
+      return;
+    }
+    var keepX = window.scrollX || 0, keepY = window.scrollY || 0;
+    r.done = true;
+    var next = -1, i;
+    for(i = idx + 1; i < results.length; i++){
+      if(results[i].recovered && !results[i].done){ next = i; break; }
+    }
+    if(next === -1){
+      for(i = 0; i < idx; i++){
+        if(results[i].recovered && !results[i].done){ next = i; break; }
+      }
+    }
+    if(next === -1){
+      refreshPipeline();
+      var unrecovered = results.length - recoveredCount();
+      setCurStatus('✓ 第 ' + (idx + 1) + ' 条「' + r.name + '」已标记完成（已完成 ' +
+        doneCount() + ' / ' + results.length + '）。' +
+        (unrecovered
+          ? '已回收的都处理完了，还剩 ' + unrecovered + ' 条没回收，回收后回来继续。'
+          : '全部 ' + results.length + ' 条都完成了！'), 'ok');
+      return;
+    }
+    doneIdx = next;
+    refreshPipeline();
+    var nextTitle = splitArticle(results[next]).title;
+    copyText(nextTitle).then(function(ok){
+      if(window.scrollX !== keepX || window.scrollY !== keepY){
+        try { window.scrollTo(keepX, keepY); } catch(e){}
+      }
+      if(ok){
+        setCurStatus('✓ 第 ' + (idx + 1) + ' 条已标记完成（已完成 ' + doneCount() + ' / ' +
+          results.length + '）。下一条第 ' + (next + 1) + ' 条「' + results[next].name +
+          '」标题已自动复制好——粘贴使用后回来按 Alt+2 复制正文。', 'ok');
+      } else {
+        setCurStatus('✓ 第 ' + (idx + 1) + ' 条已标记完成，当前已切到下一条第 ' +
+          (next + 1) + ' 条「' + results[next].name + '」，但标题没自动复制上（浏览器拦了一下），点「复制标题」重试。', 'warn');
+      }
+    });
+  });
+
+  // ================= 结果检查 =================
+  // 快手速回收最怕：文章粘错位、同一篇重复回收、生成工具的套话和 markdown 符号混进正文。
+  function precheckBatch(list){
+    var issues = [];
+    var titleSeen = {}, bodySeen = {};
+    list.forEach(function(r, i){
+      if(!r.recovered) return;
+      var parts = splitArticle(r);
+      var body = parts.body || '';
+      var norm = body.replace(/\s+/g, '');
+      if(body.length < 200) issues.push({idx:i, msg:'正文只有 ' + body.length + ' 字，可能没生成完整'});
+      if(titleSeen[parts.title] != null) issues.push({idx:i, msg:'标题和第 ' + (titleSeen[parts.title]+1) + ' 条重复'});
+      else titleSeen[parts.title] = i;
+      if(norm && bodySeen[norm] != null) issues.push({idx:i, msg:'正文和第 ' + (bodySeen[norm]+1) + ' 条完全一样，疑似重复回收'});
+      else if(norm) bodySeen[norm] = i;
+      var own = (r.name || '').trim();
+      if(own.length >= 2 && body.indexOf(own) < 0){
+        var others = [];
+        list.forEach(function(o, j){
+          var n = (o.name || '').trim();
+          if(j !== i && n.length >= 3 && own.indexOf(n) < 0 && n.indexOf(own) < 0 && body.indexOf(n) >= 0) others.push('第' + (j+1) + '条「' + n + '」');
+        });
+        issues.push({idx:i, msg:'正文里没出现本条名称「' + own + '」' + (others.length ? '，却出现了 ' + others.slice(0,3).join('、') + '，很可能粘错位了' : '，检查是不是粘错篇')});
+      }
+      if(/以下是|作为\s*AI|希望(这|对你|能对你)|如(果)?需(要)?.{0,8}请告诉我|我无法|根据联网检索|检索结果如下/.test(body))
+        issues.push({idx:i, msg:'正文里有生成套话（以下是/希望对你有帮助之类），用之前删掉'});
+      if(/\*\*|```|^\s*#{1,6}\s|\[[^\]]+\]\([^)]+\)/m.test(body))
+        issues.push({idx:i, msg:'正文残留 markdown 符号（#、代码块、链接格式）'});
+    });
+    return issues;
+  }
+  document.getElementById('precheckBtn').addEventListener('click', function(){
+    var report = document.getElementById('precheckReport');
+    var recovered = recoveredCount();
+    report.className = 'precheck-report show';
+    report.innerHTML = '';
+    if(!results.length || !recovered){
+      report.textContent = '还没有回收文章，先走回收流水线回收几篇再检查。';
+      return;
+    }
+    var issues = precheckBatch(results);
+    var head = document.createElement('div');
+    if(!issues.length){
+      report.classList.add('ok');
+      head.textContent = '✓ 检查了 ' + recovered + ' 篇已回收文章：没发现错位、重复标题/正文、套话或符号残留，可以放心逐条用。' +
+        (results.length > recovered ? '（还有 ' + (results.length - recovered) + ' 条未回收）' : '');
+      report.appendChild(head);
+      return;
+    }
+    head.innerHTML = '<b>检查了 ' + recovered + ' 篇，发现 ' + issues.length + ' 个要看一眼的地方</b>（点按钮设为当前条）：';
+    report.appendChild(head);
+    issues.slice(0, 60).forEach(function(it){
+      var row = document.createElement('div');
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = '第 ' + (it.idx + 1) + ' 条「' + results[it.idx].name + '」';
+      btn.addEventListener('click', function(){
+        doneIdx = it.idx;
+        refreshCurrentUI();
+        setCurStatus('当前条已设为第 ' + (it.idx + 1) + ' 条「' + results[it.idx].name + '」，检查标题和正文预览。', 'warn');
+      });
+      row.appendChild(btn);
+      row.appendChild(document.createTextNode(it.msg));
+      report.appendChild(row);
+    });
+    if(issues.length > 60){
+      var more = document.createElement('div');
+      more.textContent = '……还有 ' + (issues.length - 60) + ' 个，先处理上面这些再重新检查。';
+      report.appendChild(more);
+    }
+  });
+
+  // —— 回收粘贴：自动对号 -> 防误操作确认 -> 存卡 -> 自动复制下一条未回收 ——
+  // 数名称在文中的出现次数；长名称先数并遮掉，避免短名称是长名称子串时误计；
+  // 完全相同的名称共用计数（分不出时交给用户点选）。
+  function countNameHits(text, names){
+    var order = names.map(function(n, i){ return i; })
+      .sort(function(a, b){ return names[b].length - names[a].length; });
+    var work = text, counts = names.map(function(){ return 0; }), seen = {};
+    order.forEach(function(i){
+      var name = names[i];
+      if(name.length < 2){ counts[i] = 0; return; }
+      if(seen[name] != null){ counts[i] = seen[name]; return; }
+      var c = 0, pos = 0;
+      while(true){
+        var at = work.indexOf(name, pos);
+        if(at === -1) break;
+        c++; pos = at + name.length;
+      }
+      counts[i] = c; seen[name] = c;
+      if(c) work = work.split(name).join(new Array(name.length + 1).join(' '));
+    });
+    return counts;
+  }
+  // 识别这篇文章属于本批哪一条：标题+前几段（前 800 字）命中权重更高。
+  function matchRecoveryTarget(text){
+    var names = results.map(function(r){ return (r.name || '').trim(); });
+    var head = text.slice(0, 800);
+    var counts = countNameHits(text, names);
+    var headCounts = countNameHits(head, names);
+    var cands = [];
+    results.forEach(function(r, i){
+      var score = counts[i] + headCounts[i] * 2;
+      if(score > 0) cands.push({idx: i, count: counts[i], head: headCounts[i], score: score});
+    });
+    cands.sort(function(a, b){ return b.score - a.score || b.count - a.count || a.idx - b.idx; });
+    if(!cands.length) return {type: 'pick', candidates: [], reason: 'none'};
+    if(cands.length === 1) return {type: 'auto', idx: cands[0].idx, candidates: cands};
+    var top = cands[0], second = cands[1];
+    var dominant = (top.score >= second.score * 2 && top.score - second.score >= 2) ||
+                   (top.count >= 3 && second.count <= 1);
+    if(dominant) return {type: 'auto', idx: top.idx, candidates: cands};
+    return {type: 'pick', candidates: cands, reason: 'multi'};
+  }
+  function handleRecoveryText(rawText){
+    var text = (rawText || '').trim();
+    if(!results.length){
+      setDoubaoStatus('还没有生成结果：先填好模板、查找内容和名称列表，点「一次生成全部」，再回收文章。回收框里的文字先留着。', 'warn');
+      return;
+    }
+    if(!text){
+      setDoubaoStatus('回收框是空的：先复制整篇文章，再回来粘贴。', 'warn');
+      focusRecovery();
+      return;
+    }
+    var m = matchRecoveryTarget(text);
+    if(m.type === 'pick'){
+      var msg = m.reason === 'none'
+        ? '这篇文章里没出现本批任何一个名称，自动对号认不出来（' + text.length + ' 字）。\n它是哪一条？点下面按钮存入，或在下拉里选好再点「存入下拉所选的这一条」；取消则什么都不存，文字还留在回收框。'
+        : '这篇文章里出现了多个名称（' + m.candidates.slice(0, 6).map(function(c){
+            return '第' + (c.idx + 1) + '条「' + results[c.idx].name + '」×' + c.count;
+          }).join('、') + '），分不出主次，没敢自动存。\n它是哪一条？点下面按钮存入，或在下拉里选好再确认；取消则什么都不存。';
+      if(text.length < 50) msg = '⚠️ 这段只有 ' + text.length + ' 字，少于 50 字，不像一整篇文章，可能是复制漏了。\n' + msg;
+      showPickTarget(msg, m.candidates, text);
+      setDoubaoStatus('等你点选：这篇还没保存，选好存到哪一条再继续，免得存错位。', 'warn');
+      return;
+    }
+    proceedSave(m.idx, text, true);
+  }
+  function proceedSave(target, text, autoMatched){
+    var warnings = [];
+    if(text.length < 50){
+      warnings.push('这段只有 ' + text.length + ' 字，少于 50 字，不像一整篇文章，可能是复制漏了或粘错了。');
+    }
+    if(results[target].recovered){
+      warnings.push('第 ' + (target + 1) + ' 条「' + results[target].name + '」已经回收过一篇文章（' +
+        results[target].recovered.length + ' 字），继续会覆盖它。');
+    }
+    for(var i = 0; i < results.length; i++){
+      if(i !== target && results[i].recovered && results[i].recovered === text){
+        warnings.push('这段和第 ' + (i + 1) + ' 条「' + results[i].name + '」已回收的文章完全相同，可能是同一篇重复粘贴了。');
+        break;
+      }
+    }
+    if(warnings.length){
+      showConfirm('先确认一下，免得存错：\n• ' + warnings.join('\n• ') +
+        '\n\n确定把这段（' + text.length + ' 字）保存到第 ' + (target + 1) + ' 条「' + results[target].name + '」吗？',
+        '确认保存到第 ' + (target + 1) + ' 条',
+        function(){ doSaveAndAdvance(target, text, autoMatched); });
+      setDoubaoStatus('等你确认：上面有提醒，确认后才会保存并复制下一条；取消则什么都不动。', 'warn');
+      return;
+    }
+    doSaveAndAdvance(target, text, autoMatched);
+  }
+  function doSaveAndAdvance(idx, text, autoMatched){
+    results[idx].recovered = text;
+    results[idx].publishTitle = '';
+    results[idx].titleEdited = false;
+    results[idx].done = false;
+    // 当前条跟随最早待处理的那条（乱序回收后也从最小序号开始处理）
+    for(var k = 0; k < results.length; k++){
+      if(results[k].recovered && !results[k].done){ doneIdx = k; break; }
+    }
+    ensureDoneIdx();
+    recoveryEl.value = '';
+    hideConfirm();
+    // 下一条 = 未回收的最小序号（乱序回收也不顺延错位）
+    var next = firstUnrecoveredIdx();
+    var done = recoveredCount();
+    var left = results.length - done;
+    var head = (autoMatched ? '✓ 已自动对号存入第 ' : '✓ 已存入第 ') + (idx + 1) + ' 条「' +
+      results[idx].name + '」（' + text.length + ' 字，已回收 ' + done + ' / ' + results.length + '）。';
+    if(next === -1){
+      currentIdx = idx;
+      refreshPipeline();
+      setDoubaoStatus(head + '全部 ' + results.length + ' 条都回收完了！往下到「当前条」，点「复制标题」复制标题、Alt+2 复制正文、点「标记完成」逐条用。', 'ok');
+      setStatus('✓ 文章全部回收完成（' + done + ' / ' + results.length + '），去下面「当前条」逐条复制标题和正文。', 'ok');
+      setCurStatus('全部 ' + results.length + ' 篇都回收好了。点「复制标题」复制当前条标题、Alt+2 复制正文、点「标记完成」跳下一条。', 'ok');
+      var x = window.scrollX || 0, y = window.scrollY || 0;
+      try { curCopyTitleBtn.focus({preventScroll:true}); } catch(e){}
+      if(window.scrollX !== x || window.scrollY !== y){ try { window.scrollTo(x, y); } catch(e){} }
+      return;
+    }
+    currentIdx = next;
+    refreshPipeline();
+    var keepX = window.scrollX || 0, keepY = window.scrollY || 0;
+    copyText(results[next].text).then(function(ok){
+      if(window.scrollX !== keepX || window.scrollY !== keepY){ try { window.scrollTo(keepX, keepY); } catch(e){} }
+      if(ok){
+        results[next].copied = true;
+        nextIdx = next + 1;
+        refreshPipeline();
+        if(window.scrollX !== keepX || window.scrollY !== keepY){ try { window.scrollTo(keepX, keepY); } catch(e){} }
+        setDoubaoStatus(head + '下一条未回收的第 ' + (next + 1) + ' 条「' + results[next].name +
+          '」结果已自动复制好，还剩 ' + left + ' 条未回收——直接 Alt+Tab 切回去粘贴发送，生成后复制文章再切回来粘贴到回收框回收。', 'ok');
+        focusRecovery();
+      } else {
+        setDoubaoStatus(head + '但下一条第 ' + (next + 1) + ' 条「' + results[next].name +
+          '」结果没自动复制上（浏览器拦了一下），剪贴板里还是刚才的文章，先别切回去粘贴。按 Alt+1 重试，还剩 ' + left + ' 条未回收。', 'warn');
+        var x2 = window.scrollX || 0, y2 = window.scrollY || 0;
+        try { copyCurrentBtn.focus({preventScroll:true}); } catch(e){}
+        if(window.scrollX !== x2 || window.scrollY !== y2){ try { window.scrollTo(x2, y2); } catch(e){} }
+      }
+    });
+  }
+  recoveryEl.addEventListener('paste', function(e){
+    var text = '';
+    if(e.clipboardData) text = e.clipboardData.getData('text/plain') || e.clipboardData.getData('text') || '';
+    if(!text) return; // 没有文字就走默认行为
+    e.preventDefault();
+    recoveryEl.value = text.trim();
+    handleRecoveryText(text);
+  });
+  recoveryEl.addEventListener('drop', function(e){
+    var text = e.dataTransfer ? (e.dataTransfer.getData('text/plain') || '') : '';
+    if(!text) return;
+    e.preventDefault();
+    recoveryEl.value = text.trim();
+    handleRecoveryText(text);
+  });
+  saveManualBtn.addEventListener('click', function(){
+    handleRecoveryText(recoveryEl.value);
+  });
+  currentSelectEl.addEventListener('change', function(){
+    var v = parseInt(currentSelectEl.value, 10);
+    if(isNaN(v) || !results[v]) return;
+    currentIdx = v;
+    refreshPipeline();
+    setDoubaoStatus('当前等待回收已改成第 ' + (v + 1) + ' 条「' + results[v].name + '」' +
+      (results[v].recovered ? '（已有文章，再粘贴会先提醒覆盖）' : '') +
+      '。点「复制当前条结果」复制它，或直接把文章粘贴到回收框。', '');
+    focusRecovery();
+  });
+  copyCurrentBtn.addEventListener('click', function(){
+    if(!results.length) return;
+    copyOne(Math.min(Math.max(currentIdx, 0), results.length - 1), false);
+  });
+  clearRecoveredBtn.addEventListener('click', function(){
+    var done = recoveredCount();
+    if(!done) return;
+    showConfirm('确定清空已回收的 ' + done + ' 篇文章吗？结果和已复制进度保留，文章清掉后找不回来。',
+      '确认清空 ' + done + ' 篇', function(){
+        results.forEach(function(r){
+          r.recovered = '';
+          r.publishTitle = '';
+          r.titleEdited = false;
+          r.done = false;
+        });
+        doneIdx = 0;
+        currentIdx = 0;
+        recoveryEl.value = '';
+        refreshPipeline();
+        setDoubaoStatus('已回收文章已清空，可以从第 1 条重新走回收流水线。', 'warn');
+        focusRecovery();
+      });
+  });
+
+
+  // —— 导出全部文章：每篇一个 .docx，每 30 篇一个文件夹，store 模式 zip ——
+  // docx 本身就是 zip 包；全部在浏览器内离线生成，不引入任何外部库。
+  function utf8Bytes(str){
+    if(window.TextEncoder) return new TextEncoder().encode(str);
+    var bin = unescape(encodeURIComponent(str));
+    var out = new Uint8Array(bin.length);
+    for(var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i) & 0xff;
+    return out;
+  }
+  var CRC_TABLE = null;
+  function crc32(bytes){
+    if(!CRC_TABLE){
+      CRC_TABLE = [];
+      for(var n = 0; n < 256; n++){
+        var c = n;
+        for(var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+        CRC_TABLE[n] = c >>> 0;
+      }
+    }
+    var crc = 0xFFFFFFFF;
+    for(var i = 0; i < bytes.length; i++){
+      crc = CRC_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+    }
+    return (crc ^ 0xFFFFFFFF) >>> 0;
+  }
+  function concatBytes(parts){
+    var total = 0, i;
+    for(i = 0; i < parts.length; i++) total += parts[i].length;
+    var out = new Uint8Array(total), pos = 0;
+    for(i = 0; i < parts.length; i++){ out.set(parts[i], pos); pos += parts[i].length; }
+    return out;
+  }
+  // files: [{name: '路径/文件名', data: Uint8Array}]，store（不压缩）模式
+  function makeZip(files){
+    var now = new Date();
+    var dosTime = ((now.getHours() & 31) << 11) | ((now.getMinutes() & 63) << 5) |
+      (Math.floor(now.getSeconds() / 2) & 31);
+    var dosDate = (((Math.max(1980, now.getFullYear()) - 1980) & 127) << 9) |
+      (((now.getMonth() + 1) & 15) << 5) | (now.getDate() & 31);
+    var localParts = [], centralParts = [], offset = 0;
+    files.forEach(function(f){
+      var nameBytes = utf8Bytes(f.name);
+      var crc = crc32(f.data);
+      var size = f.data.length;
+      var local = new DataView(new ArrayBuffer(30));
+      local.setUint32(0, 0x04034b50, true);   // local file header
+      local.setUint16(4, 20, true);           // version needed
+      local.setUint16(6, 0x0800, true);       // flag: UTF-8 文件名
+      local.setUint16(8, 0, true);            // method: store
+      local.setUint16(10, dosTime, true);
+      local.setUint16(12, dosDate, true);
+      local.setUint32(14, crc, true);
+      local.setUint32(18, size, true);        // compressed = stored
+      local.setUint32(22, size, true);
+      local.setUint16(26, nameBytes.length, true);
+      local.setUint16(28, 0, true);           // extra length
+      localParts.push(new Uint8Array(local.buffer), nameBytes, f.data);
+
+      var central = new DataView(new ArrayBuffer(46));
+      central.setUint32(0, 0x02014b50, true); // central directory
+      central.setUint16(4, 20, true);         // version made by
+      central.setUint16(6, 20, true);
+      central.setUint16(8, 0x0800, true);
+      central.setUint16(10, 0, true);
+      central.setUint16(12, dosTime, true);
+      central.setUint16(14, dosDate, true);
+      central.setUint32(16, crc, true);
+      central.setUint32(20, size, true);
+      central.setUint32(24, size, true);
+      central.setUint16(28, nameBytes.length, true);
+      // extra/comment/disk/internal attrs 全 0（offset 30..41）
+      central.setUint32(42, offset, true);    // local header offset
+      centralParts.push(new Uint8Array(central.buffer), nameBytes);
+
+      offset += 30 + nameBytes.length + size;
+    });
+    var cdSize = centralParts.reduce(function(a, b){ return a + b.length; }, 0);
+    var eocd = new DataView(new ArrayBuffer(22));
+    eocd.setUint32(0, 0x06054b50, true);
+    eocd.setUint16(8, files.length, true);
+    eocd.setUint16(10, files.length, true);
+    eocd.setUint32(12, cdSize, true);
+    eocd.setUint32(16, offset, true);
+    return concatBytes(localParts.concat(centralParts, [new Uint8Array(eocd.buffer)]));
+  }
+  function xmlEscape(s){
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+  }
+  function makeDocx(articleText){
+    // 轻清理常见的 Markdown 标记，标题行加粗放大，其余正文段落
+    var lines = articleText.split(/\r?\n/).map(function(line){
+      return line.replace(/^\s*#{1,6}\s+/, '')
+        .replace(/\*\*([^*]+)\*\*/g, '$1')
+        .replace(/__([^_]+)__/g, '$1')
+        .trim();
+    });
+    while(lines.length && !lines[0]) lines.shift();
+    while(lines.length && !lines[lines.length - 1]) lines.pop();
+    var paras = [], titleDone = false;
+    lines.forEach(function(line){
+      if(!line) return; // 空行跳过，段间距由段落格式控制
+      var isTitle = !titleDone;
+      titleDone = true;
+      var sz = isTitle ? 32 : 24; // 半磅：标题 16pt，正文 12pt
+      paras.push('<w:p><w:pPr><w:spacing w:after="120" w:line="360" w:lineRule="auto"/></w:pPr>' +
+        '<w:r><w:rPr>' + (isTitle ? '<w:b/>' : '') +
+        '<w:sz w:val="' + sz + '"/><w:szCs w:val="' + sz + '"/></w:rPr>' +
+        '<w:t xml:space="preserve">' + xmlEscape(line) + '</w:t></w:r></w:p>');
+    });
+    if(!paras.length) paras.push('<w:p/>');
+    var documentXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+      '<w:body>' + paras.join('') +
+      '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>' +
+      '<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>' +
+      '</w:body></w:document>';
+    var contentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+      '<Default Extension="xml" ContentType="application/xml"/>' +
+      '<Override PartName="/word/document.xml" ' +
+      'ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>';
+    var rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" ' +
+      'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" ' +
+      'Target="word/document.xml"/></Relationships>';
+    return makeZip([
+      {name: '[Content_Types].xml', data: utf8Bytes(contentTypes)},
+      {name: '_rels/.rels', data: utf8Bytes(rels)},
+      {name: 'word/document.xml', data: utf8Bytes(documentXml)}
+    ]);
+  }
+  function pad3(n){ return (n < 10 ? '00' : n < 100 ? '0' : '') + n; }
+  function sanitizeFileName(name){
+    var clean = String(name || '').replace(/[\\\/:*?"<>|]/g, '').trim()
+      .replace(/^\.+|\.+$/g, '').slice(0, 60).trim();
+    return clean || '未命名';
+  }
+  function doExportArticles(){
+    var files = [], skipped = [];
+    results.forEach(function(r, i){
+      if(!r.recovered){ skipped.push(i + 1); return; }
+      var folderStart = Math.floor(i / 30) * 30 + 1;
+      var folderEnd = Math.min(folderStart + 29, results.length);
+      var folder = '第' + pad3(folderStart) + '-' + pad3(folderEnd) + '篇';
+      files.push({
+        name: folder + '/' + pad3(i + 1) + '-' + sanitizeFileName(r.name) + '.docx',
+        data: makeDocx(r.recovered)
+      });
+    });
+    if(!files.length){
+      setDoubaoStatus('还没有已回收的文章，先走回收流水线回收至少一篇再导出。', 'warn');
+      return;
+    }
+    var zipBytes = makeZip(files);
+    var blob = new Blob([zipBytes], {type: 'application/zip'});
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = '回收文章_已回收' + files.length + '篇.zip';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+    setDoubaoStatus('✓ 已导出 ' + files.length + ' 篇 .docx（zip 包，每 30 篇一个文件夹，文件名「001-名称」）。' +
+      (skipped.length ? '跳过了未回收的第 ' + skipped.join('、') + ' 条。' : '全部条目都已回收，没有跳过。') +
+      '这是备用导出；逐条使用在上面的「当前条」复制标题和正文就行。', 'ok');
+  }
+  exportBtn.addEventListener('click', function(){
+    if(!results.length || recoveredCount() === 0){
+      setDoubaoStatus('还没有已回收的文章，先走回收流水线回收至少一篇再导出。', 'warn');
+      return;
+    }
+    var skipped = [];
+    results.forEach(function(r, i){ if(!r.recovered) skipped.push(i + 1); });
+    if(skipped.length){
+      showConfirm('还有 ' + skipped.length + ' 条没回收，导出时会跳过这些序号：第 ' + skipped.join('、') +
+        ' 条。\n已回收的 ' + recoveredCount() + ' 篇会打包成 .docx（每 30 篇一个文件夹）。\n\n确定现在导出吗？',
+        '跳过未回收，导出 ' + recoveredCount() + ' 篇',
+        doExportArticles);
+      setDoubaoStatus('等你确认：有未回收条目会被跳过，确认后才下载。', 'warn');
+      return;
+    }
+    doExportArticles();
+  });
+
+
+
+  // ================= 剪贴板队列：复制一堆、按顺序逐个粘贴 =================
+  // Alt+3 复制当前项并前进；Alt+4 回退一项并复制它；Alt+5 重置进度。
+  // 队列纳入自动保存/备份，刷新恢复。全程不滚动页面。
+  var queueItems = [];   // [{text, used}]
+  var queueIdx = 0;      // 当前项指针（下一项要复制的）；== 长度表示队列已用完
+  var queueInputEl = document.getElementById('queueInput');
+  var queueSplitEl = document.getElementById('queueSplitMode');
+  var queueListEl = document.getElementById('queueList');
+  var queueStatusEl = document.getElementById('queueStatus');
+  var queueProgressTextEl = document.getElementById('queueProgressText');
+  var queueCurrentTextEl = document.getElementById('queueCurrentText');
+  var queueLeftTextEl = document.getElementById('queueLeftText');
+  var queueBarFillEl = document.getElementById('queueBarFill');
+  var queueCopyBtn = document.getElementById('queueCopyBtn');
+  var queueBackBtn = document.getElementById('queueBackBtn');
+  var queueResetBtn = document.getElementById('queueResetBtn');
+  var queueConfirmEl = document.getElementById('queueConfirm');
+  var queueConfirmMsgEl = document.getElementById('queueConfirmMsg');
+  var queueEditingIdx = -1;
+
+  function setQueueStatus(msg, state){
+    queueStatusEl.textContent = msg;
+    queueStatusEl.className = 'queue-status' + (state ? ' ' + state : '');
+  }
+  function queueUsedCount(){
+    return queueItems.filter(function(q){ return q.used; }).length;
+  }
+  function queueLeftCount(){
+    return queueItems.length - queueUsedCount();
+  }
+  function splitQueueText(raw, mode){
+    var parts;
+    if(mode === 'line') parts = raw.split(/\r?\n/);
+    else if(mode === 'dash') parts = raw.split(/^\s*-{3,}\s*$/m);
+    else parts = raw.split(/\r?\n[ \t]*\r?\n/);
+    return parts.map(function(p){ return p.trim(); })
+      .filter(function(p){ return p.length > 0; });
+  }
+  function addToQueue(texts, sourceLabel){
+    var clean = texts.map(function(t){ return String(t || '').trim(); })
+      .filter(function(t){ return t.length > 0; });
+    if(!clean.length){
+      setQueueStatus(sourceLabel + '：没有可加入队列的内容。', 'warn');
+      return 0;
+    }
+    var wasFinished = queueItems.length > 0 && queueIdx >= queueItems.length;
+    clean.forEach(function(t){ queueItems.push({text: t, used: false}); });
+    if(wasFinished) queueIdx = queueItems.length - clean.length;
+    if(queueIdx > queueItems.length) queueIdx = queueItems.length;
+    renderQueue();
+    scheduleSave();
+    setQueueStatus('✓ 已把 ' + clean.length + ' 项加入队列（' + sourceLabel + '），队列共 ' +
+      queueItems.length + ' 项，当前是第 ' + Math.min(queueIdx + 1, queueItems.length) +
+      ' 项。按 Alt+3 复制当前项，切到目标软件 Ctrl+V 粘贴，再切回来 Alt+3 复制下一项。', 'ok');
+    return clean.length;
+  }
+  function renderQueue(){
+    var total = queueItems.length, used = queueUsedCount();
+    queueProgressTextEl.textContent = used + ' / ' + total;
+    queueLeftTextEl.textContent = String(total - used);
+    queueBarFillEl.style.width = total ? Math.round(used / total * 100) + '%' : '0%';
+    queueCurrentTextEl.textContent = !total ? '队列是空的'
+      : (queueIdx >= total ? '已用完（Alt+5 重置，或继续加新项）' : '第 ' + (queueIdx + 1) + ' 项');
+    queueCopyBtn.disabled = !total || queueIdx >= total;
+    queueCopyBtn.textContent = total && queueIdx < total
+      ? '复制队列第 ' + (queueIdx + 1) + ' 项并前进 Alt+3'
+      : '复制队列当前项并前进 Alt+3';
+    queueBackBtn.disabled = !total;
+    queueResetBtn.disabled = !total;
+    queueListEl.innerHTML = '';
+    if(!total){
+      var empty = document.createElement('div');
+      empty.className = 'queue-empty';
+      empty.textContent = '队列是空的。粘贴一大段文字拆分加入，或把全部批量结果 / 已回收文章一键加入。';
+      queueListEl.appendChild(empty);
+      return;
+    }
+    queueItems.forEach(function(q, i){
+      var item = document.createElement('div');
+      item.className = 'queue-item' + (q.used ? ' used' : '') + (i === queueIdx ? ' current' : '');
+      item.setAttribute('data-queue-idx', String(i));
+
+      var seq = document.createElement('span');
+      seq.className = 'queue-seq';
+      seq.textContent = q.used ? '✓' : String(i + 1);
+      item.appendChild(seq);
+
+      var main = document.createElement('div');
+      main.className = 'queue-main';
+      if(queueEditingIdx === i){
+        var editor = document.createElement('textarea');
+        editor.className = 'queue-editor';
+        editor.value = q.text;
+        editor.setAttribute('aria-label', '编辑队列第 ' + (i + 1) + ' 项');
+        main.appendChild(editor);
+        var editRow = document.createElement('div');
+        editRow.className = 'queue-item-actions';
+        editRow.style.maxWidth = 'none';
+        editRow.style.justifyContent = 'flex-start';
+        editRow.style.marginTop = '8px';
+        var saveBtn = document.createElement('button');
+        saveBtn.type = 'button'; saveBtn.textContent = '保存修改';
+        saveBtn.addEventListener('click', function(ev){
+          ev.stopPropagation();
+          var v = editor.value.trim();
+          if(!v){ setQueueStatus('第 ' + (i + 1) + ' 项改完是空的，没保存；要删掉它请点「删除」。', 'warn'); return; }
+          q.text = v;
+          queueEditingIdx = -1;
+          renderQueue(); scheduleSave();
+          setQueueStatus('✓ 队列第 ' + (i + 1) + ' 项已修改（' + v.length + ' 字）。', 'ok');
+        });
+        var cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button'; cancelBtn.textContent = '取消';
+        cancelBtn.addEventListener('click', function(ev){
+          ev.stopPropagation();
+          queueEditingIdx = -1;
+          renderQueue();
+        });
+        editRow.appendChild(saveBtn);
+        editRow.appendChild(cancelBtn);
+        main.appendChild(editRow);
+      } else {
+        var preview = document.createElement('div');
+        preview.className = 'queue-preview';
+        preview.textContent = q.text.length > 300 ? q.text.slice(0, 300) + '…' : q.text;
+        main.appendChild(preview);
+        var meta = document.createElement('div');
+        meta.className = 'queue-meta';
+        meta.textContent = '第 ' + (i + 1) + ' 项 · ' + q.text.length + ' 字' +
+          (i === queueIdx ? ' · ← 当前项，Alt+3 复制这个' : (q.used ? ' · ✓ 已用' : ''));
+        main.appendChild(meta);
+      }
+      item.appendChild(main);
+
+      if(queueEditingIdx !== i){
+        var actions = document.createElement('div');
+        actions.className = 'queue-item-actions';
+        function mkBtn(label, title, disabled, fn){
+          var b = document.createElement('button');
+          b.type = 'button'; b.textContent = label; b.title = title; b.disabled = !!disabled;
+          b.addEventListener('click', function(ev){ ev.stopPropagation(); fn(); });
+          actions.appendChild(b);
+          return b;
+        }
+        mkBtn('设为当前', '把这一项设为当前项，Alt+3 复制它', i === queueIdx, function(){
+          queueIdx = i;
+          renderQueue(); scheduleSave();
+          setQueueStatus('当前项已设为队列第 ' + (i + 1) + ' 项，按 Alt+3 复制它。', 'ok');
+        });
+        mkBtn('编辑', '编辑这一项的文字', false, function(){
+          queueEditingIdx = i;
+          renderQueue();
+          var ed = queueListEl.querySelector('.queue-editor');
+          if(ed){ try { ed.focus({preventScroll:true}); } catch(e){} }
+        });
+        mkBtn('↑ 上移', '和上一项交换位置', i === 0, function(){ moveQueueItem(i, i - 1); });
+        mkBtn('↓ 下移', '和下一项交换位置', i === queueItems.length - 1, function(){ moveQueueItem(i, i + 1); });
+        mkBtn('删除', '从队列删掉这一项', false, function(){
+          queueItems.splice(i, 1);
+          if(queueEditingIdx === i) queueEditingIdx = -1;
+          if(i < queueIdx) queueIdx--;
+          if(queueIdx > queueItems.length) queueIdx = queueItems.length;
+          renderQueue(); scheduleSave();
+          setQueueStatus('已删除队列第 ' + (i + 1) + ' 项，队列还剩 ' + queueItems.length +
+            ' 项' + (queueItems.length && queueIdx < queueItems.length
+              ? '，当前是第 ' + (queueIdx + 1) + ' 项，按 Alt+3 复制。' : '。'), 'ok');
+        });
+        item.appendChild(actions);
+      }
+
+      item.addEventListener('click', function(){
+        if(queueEditingIdx === i) return;
+        queueIdx = i;
+        renderQueue(); scheduleSave();
+        setQueueStatus('当前项已设为队列第 ' + (i + 1) + ' 项，按 Alt+3 复制它，切到目标软件 Ctrl+V 粘贴。', 'ok');
+      });
+      queueListEl.appendChild(item);
+    });
+  }
+  function moveQueueItem(from, to){
+    if(to < 0 || to >= queueItems.length) return;
+    var tmp = queueItems[from];
+    queueItems[from] = queueItems[to];
+    queueItems[to] = tmp;
+    if(queueIdx === from) queueIdx = to;
+    else if(queueIdx === to) queueIdx = from;
+    if(queueEditingIdx === from) queueEditingIdx = to;
+    else if(queueEditingIdx === to) queueEditingIdx = from;
+    renderQueue(); scheduleSave();
+    setQueueStatus('已把队列第 ' + (from + 1) + ' 项移到第 ' + (to + 1) + ' 项的位置。', 'ok');
+  }
+  function copyQueueItem(i, advance){
+    var q = queueItems[i];
+    if(!q) return;
+    var keepX = window.scrollX || window.pageXOffset || 0;
+    var keepY = window.scrollY || window.pageYOffset || 0;
+    copyText(q.text).then(function(ok){
+      if(window.scrollX !== keepX || window.scrollY !== keepY){
+        try { window.scrollTo(keepX, keepY); } catch(e){}
+      }
+      if(!ok){
+        setQueueStatus('队列第 ' + (i + 1) + ' 项没复制上：浏览器拦了一下，再按一次 Alt+3 试试。', 'warn');
+        return;
+      }
+      q.used = true;
+      if(advance){
+        queueIdx = i + 1;
+        while(queueIdx < queueItems.length && queueItems[queueIdx].used) queueIdx++;
+      } else {
+        queueIdx = i;
+      }
+      renderQueue(); scheduleSave();
+      var left = queueLeftCount();
+      if(advance && queueIdx >= queueItems.length){
+        setQueueStatus('✓ 已复制队列第 ' + (i + 1) + ' 项，队列全部用完了（共 ' + queueItems.length +
+          ' 项）。切到目标软件 Ctrl+V 粘贴；还要再来一遍按 Alt+5 重置，或继续往队列加新项。', 'ok');
+      } else if(advance){
+        setQueueStatus('✓ 已复制队列第 ' + (i + 1) + ' 项，还剩 ' + left +
+          ' 项。切到目标软件 Ctrl+V 粘贴，再切回来按 Alt+3 复制第 ' + (queueIdx + 1) + ' 项。', 'ok');
+      } else {
+        setQueueStatus('✓ 已回退并重新复制队列第 ' + (i + 1) + ' 项，还剩 ' + left +
+          ' 项。切到目标软件 Ctrl+V 粘贴；粘好后切回来按 Alt+3 会复制这一项并前进到下一项。', 'ok');
+      }
+    });
+  }
+  function queueCopyCurrent(){
+    if(!queueItems.length){
+      setQueueStatus('Alt+3：队列是空的，先粘贴文字拆分加入，或把批量结果 / 已回收文章一键加入队列。', 'warn');
+      return;
+    }
+    if(queueIdx >= queueItems.length){
+      setQueueStatus('Alt+3：队列已经全部用完了（共 ' + queueItems.length +
+        ' 项）。按 Alt+5 重置进度从头来，或继续往队列加新项。', 'ok');
+      return;
+    }
+    copyQueueItem(queueIdx, true);
+  }
+  function queueBack(){
+    if(!queueItems.length){
+      setQueueStatus('Alt+4：队列是空的，没有可回退的项。', 'warn');
+      return;
+    }
+    var target = queueIdx > 0 ? queueIdx - 1 : 0;
+    copyQueueItem(target, false);
+  }
+  function queueReset(){
+    if(!queueItems.length){
+      setQueueStatus('Alt+5：队列是空的，先加入内容再重置。', 'warn');
+      return;
+    }
+    queueItems.forEach(function(q){ q.used = false; });
+    queueIdx = 0;
+    queueEditingIdx = -1;
+    renderQueue(); scheduleSave();
+    setQueueStatus('✓ 队列进度已重置到第 1 项（共 ' + queueItems.length +
+      ' 项，已用标记全部清掉）。按 Alt+3 复制第 1 项。', 'ok');
+  }
+  document.getElementById('queueAddBtn').addEventListener('click', function(){
+    var raw = queueInputEl.value;
+    if(!raw.trim()){
+      setQueueStatus('先把一大段文字粘贴到队列输入框，再点「拆分加入队列」。', 'warn');
+      try { queueInputEl.focus({preventScroll:true}); } catch(e){}
+      return;
+    }
+    var modeLabel = queueSplitEl.value === 'line' ? '按行拆分'
+      : (queueSplitEl.value === 'dash' ? '按 --- 分隔线拆分' : '按空行拆分');
+    var added = addToQueue(splitQueueText(raw, queueSplitEl.value), modeLabel);
+    if(added) queueInputEl.value = '';
+  });
+  document.getElementById('queueAddResultsBtn').addEventListener('click', function(){
+    if(!results.length){
+      setQueueStatus('还没有批量结果，先在上面填好模板、查找内容和名称列表，点「一次生成全部」，再把结果加入队列。', 'warn');
+      return;
+    }
+    addToQueue(results.map(function(r){ return r.text; }), '全部批量结果');
+  });
+  document.getElementById('queueAddRecoveredBtn').addEventListener('click', function(){
+    var arts = results.filter(function(r){ return !!r.recovered; })
+      .map(function(r){ return r.recovered; });
+    if(!arts.length){
+      setQueueStatus('还没有已回收文章，先走回收流水线回收几篇，再把已回收文章加入队列。', 'warn');
+      return;
+    }
+    addToQueue(arts, '全部已回收文章');
+  });
+  document.getElementById('queueClearBtn').addEventListener('click', function(){
+    if(!queueItems.length){
+      setQueueStatus('队列本来就是空的，不用清空。', 'ok');
+      return;
+    }
+    queueConfirmMsgEl.textContent = '确定清空队列吗？队列里 ' + queueItems.length +
+      ' 项（已用 ' + queueUsedCount() + ' 项）都会删掉，自动保存里的队列也一并清掉，清完找不回来。';
+    queueConfirmEl.hidden = false;
+    var x = window.scrollX || 0, y = window.scrollY || 0;
+    try { document.getElementById('queueConfirmYes').focus({preventScroll:true}); } catch(e){}
+    if(window.scrollX !== x || window.scrollY !== y){ try { window.scrollTo(x, y); } catch(e){} }
+  });
+  document.getElementById('queueConfirmYes').addEventListener('click', function(){
+    queueItems = []; queueIdx = 0; queueEditingIdx = -1;
+    queueConfirmEl.hidden = true;
+    renderQueue(); scheduleSave();
+    setQueueStatus('队列已清空。粘贴新的一大段文字拆分加入，或把批量结果 / 已回收文章一键加入。', 'ok');
+  });
+  document.getElementById('queueConfirmNo').addEventListener('click', function(){
+    queueConfirmEl.hidden = true;
+    setQueueStatus('已取消清空，队列 ' + queueItems.length + ' 项原样保留，当前是第 ' +
+      Math.min(queueIdx + 1, queueItems.length) + ' 项。', 'ok');
+  });
+  // 导出句柄存 IndexedDB：第一次选桌面 queue.txt，之后直接覆盖写入
+  function queueExportIdb(mode, fn){
+    return new Promise(function(resolve, reject){
+      var req;
+      try { req = indexedDB.open('wenben-queue-export', 1); }
+      catch(e){ reject(e); return; }
+      req.onupgradeneeded = function(){ req.result.createObjectStore('handles'); };
+      req.onerror = function(){ reject(req.error); };
+      req.onsuccess = function(){
+        var db = req.result;
+        try {
+          var tx = db.transaction('handles', mode);
+          var store = tx.objectStore('handles');
+          var op = fn(store);
+          tx.oncomplete = function(){ db.close(); resolve(op ? op.result : undefined); };
+          tx.onerror = function(){ db.close(); reject(tx.error); };
+        } catch(e){ db.close(); reject(e); }
+      };
+    });
+  }
+  function queueExportGetHandle(){
+    return queueExportIdb('readonly', function(store){ return store.get('queueTxtHandle'); })
+      .catch(function(){ return null; });
+  }
+  function queueExportSaveHandle(handle){
+    return queueExportIdb('readwrite', function(store){ return store.put(handle, 'queueTxtHandle'); })
+      .catch(function(){});
+  }
+  async function queueExportWriteHandle(handle, blob){
+    if(handle.queryPermission){
+      var perm = await handle.queryPermission({mode: 'readwrite'});
+      if(perm !== 'granted' && handle.requestPermission){
+        perm = await handle.requestPermission({mode: 'readwrite'});
+      }
+      if(perm !== 'granted') throw new Error('permission-denied');
+    }
+    var writable = await handle.createWritable();
+    await writable.write(blob);
+    await writable.close();
+  }
+  async function exportQueueToAssistant(prefixNote){
+    prefixNote = prefixNote || '';
+    if(!queueItems.length){
+      setQueueStatus('队列是空的，先加入内容，再导出给桌面助手。', 'warn');
+      return;
+    }
+    var escaped = 0;
+    var parts = queueItems.map(function(q){
+      return String(q.text || '').replace(/^===QUEUE===[ \t]*$/gm, function(){
+        escaped++;
+        return '＝＝＝QUEUE＝＝＝';
+      });
+    });
+    var content = parts.join('\r\n===QUEUE===\r\n') + '\r\n';
+    var blob = new Blob(['\ufeff' + content], {type: 'text/plain;charset=utf-8'});
+    var escNote = escaped ? '注意：有 ' + escaped + ' 处正文里的 ===QUEUE=== 分隔行已改成全角等号，避免和队列分隔混淆。' : '';
+    var firstPreview = String(queueItems[0].text || '').split(/\r?\n/)[0].trim();
+    if(firstPreview.length > 40) firstPreview = firstPreview.slice(0, 40) + '…';
+    var previewNote = '第 1 项是：「' + firstPreview + '」。';
+    if(window.showSaveFilePicker){
+      try {
+        var handle = await queueExportGetHandle();
+        var reused = !!handle;
+        if(handle){
+          try {
+            await queueExportWriteHandle(handle, blob);
+          } catch(e){
+            if(e && e.name === 'AbortError') throw e;
+            handle = null; reused = false; // 权限失效/文件没了，重新弹一次选择
+          }
+        }
+        if(!handle){
+          handle = await window.showSaveFilePicker({
+            suggestedName: 'queue.txt',
+            startIn: 'desktop',
+            types: [{description: '队列文本', accept: {'text/plain': ['.txt']}}]
+          });
+          await queueExportWriteHandle(handle, blob);
+          await queueExportSaveHandle(handle);
+        }
+        setQueueStatus(prefixNote + '✓ 已直接写入桌面 queue.txt（共 ' + queueItems.length + ' 项' +
+          (reused ? '，没弹框' : '，下次导出不再弹框') +
+          '），' + previewNote + '桌面助手会自动加载。在任意软件按 Ctrl+Alt+V 直接粘贴下一项。' + escNote, 'ok');
+        return;
+      } catch(e){
+        if(e && e.name === 'AbortError'){
+          setQueueStatus(prefixNote + '已取消导出 queue.txt，队列内容已在工具里保留。', 'warn');
+          return;
+        }
+        // 其他错误回退下载方式
+      }
+    }
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'queue.txt';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+    setQueueStatus(prefixNote + '✓ 已下载 queue.txt 到下载文件夹（共 ' + queueItems.length +
+      ' 项），' + previewNote + '桌面助手会自动导入（下载成 queue (1).txt 也能认），不用手动搬。在任意软件按 Ctrl+Alt+V 直接粘贴下一项。' + escNote, 'ok');
+  }
+  document.getElementById('queueExportBtn').addEventListener('click', function(){
+    exportQueueToAssistant('');
+  });
+  document.getElementById('batchToQueue').addEventListener('click', async function(){
+    if(!results.length){
+      setStatus('还没有生成结果：先填好模板、查找内容和名称列表，点「一次生成全部」，再导出到剪贴板队列。', 'warn');
+      setQueueStatus('还没有批量结果，先点「一次生成全部」生成，再导出到剪贴板队列。', 'warn');
+      return;
+    }
+    var clean = results.map(function(r){ return String(r.text || '').trim(); })
+      .filter(function(t){ return t.length > 0; });
+    if(!clean.length){
+      setStatus('批量结果是空的，先点「一次生成全部」重新生成，再导出到剪贴板队列。', 'warn');
+      return;
+    }
+    // 批量导出是「换新一批」：用本批结果替换旧队列并从第 1 项开始。
+    // 否则旧队列（含已用过的）会排在前面，桌面助手重载后先粘出上一批；
+    // 重复点这个按钮也会把同一批重复追加。队列面板里的「加入队列」按钮仍是追加。
+    var replaced = queueItems.length;
+    queueItems = clean.map(function(t){ return {text: t, used: false}; });
+    queueIdx = 0;
+    queueEditingIdx = -1;
+    renderQueue();
+    scheduleSave();
+    await exportQueueToAssistant('✓ 已用本批 ' + clean.length + ' 项替换剪贴板队列' +
+      (replaced ? '（清掉旧队列 ' + replaced + ' 项）' : '') + '，从第 1 项开始。');
+    var fp = clean[0].split(/\r?\n/)[0].trim();
+    if(fp.length > 40) fp = fp.slice(0, 40) + '…';
+    setStatus('✓ 已把本批 ' + clean.length + ' 项导出到剪贴板队列（替换旧队列、从第 1 项开始，重复点不会重复加），第 1 项是：「' + fp + '」，并导出 queue.txt 给桌面助手。', 'ok');
+  });
+  queueCopyBtn.addEventListener('click', queueCopyCurrent);
+  queueBackBtn.addEventListener('click', queueBack);
+  queueResetBtn.addEventListener('click', queueReset);
+
+  // ================= 全键盘快捷键（Alt 组合，输入框打字时也能用） =================
+  function flashHotkey(k){
+    var el = document.querySelector('.hotkey-bar .hk[data-hotkey="' + k + '"]');
+    if(!el) return;
+    el.classList.add('flash');
+    setTimeout(function(){ el.classList.remove('flash'); }, 450);
+  }
+  document.addEventListener('keydown', function(e){
+    if(!e.altKey || e.ctrlKey || e.metaKey) return;
+    var code = e.code || '';
+    var key = '';
+    if(/^Digit[1-5]$/.test(code)) key = code.slice(5);
+    else if(/^Numpad[1-5]$/.test(code)) key = code.slice(6);
+    else return;
+    e.preventDefault();
+    flashHotkey(key);
+    if(key === '1'){
+      if(!results.length){
+        setStatus('Alt+1：还没有生成结果，先填好模板、查找内容和名称列表，点「一次生成全部」。', 'warn');
+        return;
+      }
+      refreshPipeline();
+      if(nextIdx < results.length){ copyOne(nextIdx, true); return; }
+      var unrec = firstUnrecoveredIdx();
+      if(unrec >= 0){
+        setDoubaoStatus('Alt+1：结果都复制过一遍了，重新复制未回收的第 ' + (unrec + 1) +
+          ' 条「' + results[unrec].name + '」，还剩 ' + (results.length - recoveredCount()) + ' 条未回收。', 'warn');
+        copyOne(unrec, false);
+      } else {
+        setDoubaoStatus('Alt+1：全部 ' + results.length + ' 条都回收完了，没有下一条。去「当前条」点按钮复制标题、Alt+2 复制正文、点按钮标记完成，逐条用。', 'ok');
+      }
+    } else if(key === '2'){
+      ensureDoneIdx(); refreshCurrentUI();
+      if(curCopyBodyBtn.disabled){
+        setCurStatus('Alt+2：当前条还没回收文章，先粘贴回收，回收后这里自动定位。', 'warn');
+        return;
+      }
+      curCopyBodyBtn.click();
+    } else if(key === '3'){
+      queueCopyCurrent();
+    } else if(key === '4'){
+      queueBack();
+    } else if(key === '5'){
+      queueReset();
+    }
+  });
+
+  // —— 自动保存：模板/名称/结果/已回收文章/完成进度全部存本机浏览器 ——
+  // 关掉页面、刷新、电脑重启后重新打开这个文件，自动恢复到上次进度。
+  // 另有「导出进度备份」生成一个 .json 文件兜底（换电脑/换浏览器时导入恢复）。
+  var AUTOSAVE_KEY = 'wenben-tihuan-autosave-v1';
+  var autosaveTimer = null;
+  var lastSavedJson = '';
+  var autosaveBar = document.getElementById('autosaveBar');
+  if(!autosaveBar){
+    autosaveBar = document.createElement('div');
+    autosaveBar.id = 'autosaveBar';
+    autosaveBar.className = 'autosave-bar';
+    autosaveBar.innerHTML = '<span class="msg" id="autosaveMsg">💾 自动保存已开启：回收的文章和完成进度会存在这台电脑的浏览器里，关掉页面下次打开自动恢复。</span>' +
+      '<button type="button" id="autosaveExport">导出进度备份</button>' +
+      '<button type="button" id="autosaveImport">导入备份恢复</button>' +
+      '<button type="button" id="autosaveClear">清空本批重新开始</button>' +
+      '<input type="file" id="autosaveFile" accept=".json,application/json" hidden />';
+    statusEl.parentNode.insertBefore(autosaveBar, statusEl.nextSibling);
+  }
+  var autosaveMsg = document.getElementById('autosaveMsg');
+  function autosaveNote(text, warn){
+    if(autosaveMsg) autosaveMsg.textContent = text;
+    if(autosaveBar) autosaveBar.classList.toggle('warn', !!warn);
+  }
+  function snapshotState(){
+    return {
+      v: 1,
+      savedAt: new Date().toISOString(),
+      input: inputEl.value,
+      find: findEl.value,
+      caseSensitive: caseToggle.checked,
+      template: templateEl.value,
+      names: namesEl.value,
+      results: results,
+      nextIdx: nextIdx,
+      currentIdx: currentIdx,
+      doneIdx: doneIdx,
+      stale: stale,
+      queue: queueItems,
+      queueIdx: queueIdx,
+      queueSplit: queueSplitEl.value
+    };
+  }
+  function hasWork(st){
+    return !!(st && ((st.results && st.results.length) || (st.queue && st.queue.length) || st.template || st.names || st.input));
+  }
+  function saveNow(){
+    try {
+      var st = snapshotState();
+      if(!hasWork(st)){
+        try { localStorage.removeItem(AUTOSAVE_KEY); } catch(e){}
+        lastSavedJson = '';
+        return true;
+      }
+      var json = JSON.stringify(st);
+      // savedAt 每秒都变，比较时去掉它，避免无变化也反复写
+      var comparable = json.replace(/"savedAt":"[^"]*"/, '"savedAt":""');
+      if(comparable === lastSavedJson) return true;
+      localStorage.setItem(AUTOSAVE_KEY, json);
+      lastSavedJson = comparable;
+      var t = new Date();
+      var hh = ('0' + t.getHours()).slice(-2), mm = ('0' + t.getMinutes()).slice(-2), ss = ('0' + t.getSeconds()).slice(-2);
+      autosaveNote('💾 已自动保存 ' + hh + ':' + mm + ':' + ss + ' · 已回收 ' + recoveredCount() + '/' + results.length +
+        ' 篇 · 已完成 ' + doneCount() + ' · 队列 ' + queueUsedCount() + '/' + queueItems.length +
+        '。关掉页面、刷新都不怕，下次打开这个文件自动恢复。', false);
+      return true;
+    } catch(e) {
+      autosaveNote('⚠️ 自动保存没存上（浏览器存储满了或不允许本地保存）。先点「导出进度备份」把进度存成文件，别直接关页面。', true);
+      return false;
+    }
+  }
+  function scheduleSave(){
+    if(autosaveTimer) clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(saveNow, 600);
+  }
+  function normalizeResult(r){
+    r = r || {};
+    return {
+      name: String(r.name || ''),
+      text: String(r.text || ''),
+      count: Number(r.count) || 0,
+      copied: !!r.copied,
+      recovered: String(r.recovered || ''),
+      publishTitle: String(r.publishTitle || ''),
+      titleEdited: !!r.titleEdited,
+      // 旧备份兼容：以前的双平台已发标记任一为真，就当这条已完成；平台字段直接忽略
+      done: !!r.done || !!(r.sent && (r.sent.sohu || r.sent.netease))
+    };
+  }
+  function applyState(st){
+    if(!st || typeof st !== 'object') return false;
+    inputEl.value = String(st.input || '');
+    findEl.value = String(st.find || '');
+    caseToggle.checked = !!st.caseSensitive;
+    templateEl.value = String(st.template || '');
+    namesEl.value = String(st.names || '');
+    results = Array.isArray(st.results) ? st.results.map(normalizeResult) : [];
+    nextIdx = Math.min(Math.max(Number(st.nextIdx) || 0, 0), results.length);
+    currentIdx = results.length ? Math.min(Math.max(Number(st.currentIdx) || 0, 0), results.length - 1) : 0;
+    // 旧备份兼容：没有 doneIdx 时退回旧的当前篇位置，平台字段忽略
+    doneIdx = Math.max(Number(st.doneIdx != null ? st.doneIdx
+      : (st.publishIdxBy && st.publishIdxBy.sohu)) || 0, 0);
+    stale = !!st.stale;
+    // 旧备份没有 queue 字段时按空队列处理，不报错
+    queueItems = Array.isArray(st.queue) ? st.queue.map(function(q){
+      q = q || {};
+      return {text: String(q.text || ''), used: !!q.used};
+    }).filter(function(q){ return q.text.length > 0; }) : [];
+    queueIdx = Math.min(Math.max(Number(st.queueIdx) || 0, 0), queueItems.length);
+    queueEditingIdx = -1;
+    if(st.queueSplit === 'line' || st.queueSplit === 'dash' || st.queueSplit === 'blank'){
+      queueSplitEl.value = st.queueSplit;
+    }
+    queueConfirmEl.hidden = true;
+    renderQueue();
+    renderCards();
+    refreshMeta();
+    refreshPipeline();
+    return true;
+  }
+  function restoreAutosave(){
+    try {
+      var raw = localStorage.getItem(AUTOSAVE_KEY);
+      if(!raw) return false;
+      var st = JSON.parse(raw);
+      if(!hasWork(st)) return false;
+      if(!applyState(st)) return false;
+      lastSavedJson = raw.replace(/"savedAt":"[^"]*"/, '"savedAt":""');
+      autosaveNote('💾 已恢复上次进度：共 ' + results.length + ' 条 · 已回收 ' + recoveredCount() +
+        ' 篇 · 已完成 ' + doneCount() + ' · 队列 ' + queueUsedCount() + '/' + queueItems.length +
+        '。接着上次的继续就行；要换新一批点「清空本批重新开始」。', false);
+      setStatus('已自动恢复上次进度（' + results.length + ' 条，已回收 ' + recoveredCount() +
+        ' 篇）。按 Alt+1 继续复制下一条，或到「当前条」接着处理。', 'ok');
+      return true;
+    } catch(e) {
+      autosaveNote('⚠️ 发现旧的自动保存但读不出来，已按新一批打开。', true);
+      return false;
+    }
+  }
+  document.getElementById('autosaveExport').addEventListener('click', function(){
+    var st = snapshotState();
+    if(!hasWork(st)){ autosaveNote('还没有进度可备份，先生成或回收几篇再导出。', true); return; }
+    var blob = new Blob([JSON.stringify(st)], {type: 'application/json;charset=utf-8'});
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    var d = new Date();
+    a.href = url;
+    a.download = '文本替换进度备份-' + d.getFullYear() + ('0' + (d.getMonth() + 1)).slice(-2) + ('0' + d.getDate()).slice(-2) +
+      '-' + ('0' + d.getHours()).slice(-2) + ('0' + d.getMinutes()).slice(-2) + '.json';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+    autosaveNote('💾 进度备份已下载（共 ' + results.length + ' 条，已回收 ' + recoveredCount() +
+      ' 篇，队列 ' + queueItems.length + ' 项）。换电脑或浏览器时，用「导入备份恢复」选这个文件即可。', false);
+  });
+  var autosaveFile = document.getElementById('autosaveFile');
+  document.getElementById('autosaveImport').addEventListener('click', function(){ autosaveFile.click(); });
+  autosaveFile.addEventListener('change', function(){
+    var f = autosaveFile.files && autosaveFile.files[0];
+    autosaveFile.value = '';
+    if(!f) return;
+    var reader = new FileReader();
+    reader.onload = function(){
+      try {
+        var st = JSON.parse(String(reader.result || ''));
+        if(!hasWork(st)) throw new Error('empty');
+        applyState(st);
+        lastSavedJson = '';
+        saveNow();
+        autosaveNote('💾 已从备份恢复：共 ' + results.length + ' 条 · 已回收 ' + recoveredCount() +
+          ' 篇 · 已完成 ' + doneCount() + ' · 队列 ' + queueUsedCount() + '/' + queueItems.length + '。', false);
+        setStatus('备份恢复完成，接着上次进度继续。', 'ok');
+      } catch(e) {
+        autosaveNote('⚠️ 这个文件不是有效的进度备份，没做任何改动。', true);
+      }
+    };
+    reader.readAsText(f);
+  });
+  document.getElementById('autosaveClear').addEventListener('click', function(){
+    if(!results.length && !templateEl.value && !namesEl.value){
+      autosaveNote('现在本来就是空的，直接填模板和名称开始新一批就行。', false);
+      return;
+    }
+    showConfirm('确定清空本批吗？模板、名称、' + results.length + ' 条结果、已回收的 ' + recoveredCount() +
+      ' 篇文章、完成进度和剪贴板队列（' + queueItems.length + ' 项）都会清掉，自动保存也一并清掉，清完找不回来。建议先点「导出进度备份」留一份。',
+      '确认清空本批', function(){
+        inputEl.value = ''; findEl.value = ''; caseToggle.checked = false;
+        templateEl.value = ''; namesEl.value = ''; recoveryEl.value = '';
+        results = []; nextIdx = 0; currentIdx = 0; stale = false;
+        doneIdx = 0;
+        queueItems = []; queueIdx = 0; queueEditingIdx = -1;
+        queueInputEl.value = ''; queueConfirmEl.hidden = true;
+        renderQueue();
+        try { localStorage.removeItem(AUTOSAVE_KEY); } catch(e){}
+        lastSavedJson = '';
+        renderCards(); refreshMeta(); refreshPipeline();
+        autosaveNote('💾 本批已清空，自动保存也清掉了。填好新模板和名称，点「一次生成全部」开始新一批。', false);
+        setStatus('已清空。填好模板、查找内容和名称列表后，点「一次生成全部」。', '');
+        templateEl.focus();
+      });
+  });
+  // 任何输入/点击/切换后自动存；异步复制完成的状态靠定时兜底存
+  document.addEventListener('input', scheduleSave, true);
+  document.addEventListener('change', scheduleSave, true);
+  document.addEventListener('click', scheduleSave, true);
+  document.addEventListener('paste', scheduleSave, true);
+  setInterval(saveNow, 15000);
+  window.addEventListener('beforeunload', saveNow);
+  document.addEventListener('visibilitychange', function(){
+    if(document.visibilityState === 'hidden') saveNow();
+  });
+
+  if(!restoreAutosave()){ refreshMeta(); refreshPipeline(); renderQueue(); }
+})();
+</script>
+<script>
+(function(){
+  // —— 下载离线版：把本页导出成单个 HTML 文件 ——
+  // 页面已无任何外部依赖（系统字体、CSS/JS/毒鸡汤全部内嵌），
+  // 导出的文件保存到桌面后断网双击即可打开，功能与在线版完全一致。
+  var btn = document.getElementById('offlineBtn');
+  var label = document.getElementById('offlineBtnText');
+  if(!btn) return;
+  btn.addEventListener('click', function(){
+    var clone = document.documentElement.cloneNode(true);
+    // 导出干净副本：清掉当前填的内容和状态，打开时脚本会重新初始化
+    clone.querySelectorAll('textarea').forEach(function(t){ t.textContent = ''; });
+    clone.querySelectorAll('input[type="text"]').forEach(function(i){
+      i.removeAttribute('value'); i.classList.remove('ready');
+    });
+    clone.querySelectorAll('input[type="checkbox"]').forEach(function(c){ c.removeAttribute('checked'); });
+    var soup = clone.querySelector('#soupText');
+    if(soup) soup.textContent = '正在生成…';
+    var srcIn = clone.querySelector('#statSrcInput');
+    var srcRe = clone.querySelector('#statSrcResult');
+    if(srcIn) srcIn.setAttribute('aria-pressed','true');
+    if(srcRe) srcRe.setAttribute('aria-pressed','false');
+    var undo = clone.querySelector('#tidyUndo');
+    if(undo) undo.setAttribute('disabled','');
+    // 批量生成区导出干净状态：清掉已生成的卡片和进度
+    var batchCards = clone.querySelector('#batchCards');
+    if(batchCards) batchCards.innerHTML = '';
+    var batchProgress = clone.querySelector('#batchProgress');
+    if(batchProgress) batchProgress.innerHTML = '';
+    var batchStatus = clone.querySelector('#batchStatus');
+    if(batchStatus){
+      batchStatus.className = 'batch-status';
+      batchStatus.textContent = '填好模板、查找内容和名称列表后，点「一次生成全部」。生成后可用「复制下一条」按顺序逐条复制、逐个粘贴到别处。';
+    }
+    ['#batchCopyNext','#batchDownload'].forEach(function(sel){
+      var b = clone.querySelector(sel);
+      if(b) b.setAttribute('disabled','');
+    });
+    var batchNext = clone.querySelector('#batchCopyNext');
+    if(batchNext) batchNext.textContent = '复制下一条';
+    var batchReset = clone.querySelector('#batchResetProgress');
+    if(batchReset) batchReset.setAttribute('hidden','');
+    var batchFile = clone.querySelector('#batchFile');
+    if(batchFile) batchFile.removeAttribute('value');
+    // 回收流水线导出干净状态
+    var dStatus = clone.querySelector('#doubaoStatus');
+    if(dStatus){
+      dStatus.className = 'doubao-status';
+      dStatus.textContent = '先在上面生成全部结果，再按 Alt+1 或点「复制下一条」开始第一条。';
+    }
+    var dDone = clone.querySelector('#doubaoDone');
+    if(dDone) dDone.textContent = '0 / 0';
+    var dCur = clone.querySelector('#doubaoCurrent');
+    if(dCur) dCur.textContent = '还没生成';
+    var dLeft = clone.querySelector('#doubaoLeft');
+    if(dLeft) dLeft.textContent = '0';
+    var dBar = clone.querySelector('#doubaoBarFill');
+    if(dBar) dBar.style.width = '0%';
+    var dConfirm = clone.querySelector('#doubaoConfirm');
+    if(dConfirm) dConfirm.setAttribute('hidden','');
+    var dSelect = clone.querySelector('#doubaoCurrentSelect');
+    if(dSelect){ dSelect.innerHTML = ''; dSelect.setAttribute('disabled',''); }
+    ['#doubaoCopyCurrent','#doubaoExport'].forEach(function(sel){
+      var b = clone.querySelector(sel);
+      if(b) b.setAttribute('disabled','');
+    });
+    var dCopyCur = clone.querySelector('#doubaoCopyCurrent');
+    if(dCopyCur) dCopyCur.textContent = '复制当前条结果';
+    var dExport = clone.querySelector('#doubaoExport');
+    if(dExport) dExport.textContent = '导出 Word（备用）';
+    var dClear = clone.querySelector('#doubaoClearRecovered');
+    if(dClear) dClear.setAttribute('hidden','');
+    var dRecovery = clone.querySelector('#doubaoRecovery');
+    if(dRecovery) dRecovery.classList.remove('ready');
+    // 当前条导出干净状态
+    var cChipR = clone.querySelector('#curChipRecovered');
+    if(cChipR) cChipR.innerHTML = '已回收 <b>0</b> 篇';
+    var cChipD = clone.querySelector('#curChipDone');
+    if(cChipD) cChipD.innerHTML = '已完成 <b>0 / 0</b>';
+    var cSeq = clone.querySelector('#curSeq');
+    if(cSeq) cSeq.textContent = '当前';
+    var cName = clone.querySelector('#curName');
+    if(cName) cName.textContent = '还没有回收文章';
+    var cState = clone.querySelector('#curState');
+    if(cState){ cState.textContent = '先走回收流水线'; cState.className = 'publish-cur-state'; }
+    var cSelect = clone.querySelector('#curSelect');
+    if(cSelect){ cSelect.innerHTML = ''; cSelect.setAttribute('disabled',''); }
+    var cTitle = clone.querySelector('#curTitleInput');
+    if(cTitle){ cTitle.removeAttribute('value'); cTitle.setAttribute('disabled',''); }
+    var cBody = clone.querySelector('#curBodyPreview');
+    if(cBody) cBody.textContent = '回收文章后，这里显示当前条的正文。';
+    var cMeta = clone.querySelector('#curBodyMeta');
+    if(cMeta) cMeta.textContent = '';
+    ['#curCopyTitle','#curCopyBody','#curMarkNext'].forEach(function(sel){
+      var b = clone.querySelector(sel);
+      if(b) b.setAttribute('disabled','');
+    });
+    var cReport = clone.querySelector('#precheckReport');
+    if(cReport){ cReport.className = 'precheck-report'; cReport.innerHTML = ''; }
+    var cStatus = clone.querySelector('#curStatus');
+    if(cStatus){
+      cStatus.className = 'publish-status';
+      cStatus.textContent = '回收到文章后，这里自动定位到第一条待处理的。点「复制标题」复制标题、Alt+2 复制正文、点「标记完成」跳下一条。';
+    }
+    var dPick = clone.querySelector('#doubaoPickRow');
+    if(dPick){ dPick.setAttribute('hidden',''); dPick.innerHTML = ''; }
+    // 剪贴板队列导出干净状态
+    var qList = clone.querySelector('#queueList');
+    if(qList) qList.innerHTML = '';
+    var qProg = clone.querySelector('#queueProgressText');
+    if(qProg) qProg.textContent = '0 / 0';
+    var qCur = clone.querySelector('#queueCurrentText');
+    if(qCur) qCur.textContent = '队列是空的';
+    var qLeft = clone.querySelector('#queueLeftText');
+    if(qLeft) qLeft.textContent = '0';
+    var qBar = clone.querySelector('#queueBarFill');
+    if(qBar) qBar.style.width = '0%';
+    var qConfirm = clone.querySelector('#queueConfirm');
+    if(qConfirm) qConfirm.setAttribute('hidden','');
+    ['#queueCopyBtn','#queueBackBtn','#queueResetBtn'].forEach(function(sel){
+      var b = clone.querySelector(sel);
+      if(b) b.setAttribute('disabled','');
+    });
+    var qCopy = clone.querySelector('#queueCopyBtn');
+    if(qCopy) qCopy.textContent = '复制队列当前项并前进 Alt+3';
+    var qStatus = clone.querySelector('#queueStatus');
+    if(qStatus){
+      qStatus.className = 'queue-status';
+      qStatus.textContent = '队列还是空的：粘贴一大段文字拆分加入，或把批量结果 / 已回收文章一键加入，然后按 Alt+3 逐项复制。';
+    }
+    var aBar = clone.querySelector('#autosaveBar');
+    if(aBar) aBar.remove();
+    var html = '<!doctype html>\n' + clone.outerHTML;
+    var blob = new Blob([html], {type:'text/html;charset=utf-8'});
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = '文本替换新版.html';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+    var old = label.textContent;
+    label.textContent = '✓ 已下载，保存到桌面断网可用';
+    setTimeout(function(){ label.textContent = old; }, 2600);
+  });
+})();
+</script>
+
+<script>
+(function(){
+  var toast=null,timer=null;
+  function showBetaTip(){
+    if(!toast){
+      toast=document.createElement('div');
+      toast.textContent='🚧 还没开发，等着吧';
+      toast.style.cssText='position:fixed;left:50%;top:18%;transform:translateX(-50%);background:#111827;color:#fff;padding:12px 22px;border-radius:10px;font-size:16px;z-index:99999;box-shadow:0 8px 24px rgba(0,0,0,.25);opacity:0;transition:opacity .2s;pointer-events:none;';
+      document.body.appendChild(toast);
+    }
+    toast.style.opacity='1';
+    clearTimeout(timer);
+    timer=setTimeout(function(){toast.style.opacity='0';},1800);
+  }
+  document.querySelectorAll('.batch-tag').forEach(function(el){
+    if(el.textContent.trim()==='Beta'){
+      el.style.cursor='pointer';
+      el.addEventListener('click',showBetaTip);
+    }
+  });
+})();
+</script>
+</body>
+</html>
